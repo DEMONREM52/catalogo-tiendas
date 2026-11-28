@@ -3,6 +3,8 @@ import { docKey, fold, toBool, toIsoDate, toNumber } from "@/lib/data/read-table
 import type { XCell } from "@/lib/data/xlsx";
 import { DOC_TYPES, TAX_REGIMES, type ThirdKind } from "../clientes/terceros";
 import { cleanProductCode } from "../products/product-code";
+import { mapLimit } from "@/lib/net/map-limit";
+import { diffRow, showValue, type FieldChange } from "@/lib/data/diff";
 
 /**
  * Lo que se puede importar desde «Importar y exportar». Cada importación:
@@ -15,7 +17,8 @@ import { cleanProductCode } from "../products/product-code";
 export type Opts = { update: boolean; warehouseId: string };
 export type ICtx = { storeId: string; can: (p: string) => boolean; opts: Opts; fileName: string; step: (t: string) => void };
 export type Action = "create" | "update" | "skip" | "error";
-export type Prepared = { line: number; label: string; detail: string; action: Action; message: string; data: Record<string, unknown> };
+/** `changes`: al actualizar, campo por campo lo que hay y lo que queda (solo eso se guarda). */
+export type Prepared = { line: number; label: string; detail: string; action: Action; message: string; data: Record<string, unknown>; changes?: FieldChange[] };
 export type Column = { key: string; label: string; aliases: string[]; required?: boolean; hint?: string };
 export type Result = { done: number; skipped: number; failed: Array<{ line: number; label: string; error: string }> };
 export type ImportDef = {
@@ -58,6 +61,39 @@ async function pool<T>(items: T[], size: number, work: (item: T, i: number) => P
     }
   }));
 }
+
+// ------------------------------------------------------------------ Antes → después (al actualizar)
+export { showValue };
+/**
+ * Pone el antes → después en las filas que se actualizan (leyendo lo actual de la base, de a 150 y en paralelo).
+ * Sin cambios = se omite. Si la base no deja leer esas columnas, queda como antes (actualiza lo que viene lleno).
+ */
+async function withChanges(rows: Prepared[], table: string, labels: Record<string, string>, step: (t: string) => void): Promise<Prepared[]> {
+  const ids = [...new Set(rows.filter((p) => p.action === "update").map((p) => String(p.data._id)))];
+  if (!ids.length) return rows;
+  step("Comparando con lo que hay en la tienda…");
+  const cols = ["id", ...Object.keys(labels)].join(",");
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150));
+  const got = await mapLimit(chunks, 4, async (part) => {
+    const { data, error } = await sb().from(table).select(cols).in("id", part);
+    if (error) throw error;
+    return (data ?? []) as unknown as Row[];
+  });
+  if (got.some((g) => !g.ok)) return rows;
+  const cur = new Map<string, Row>();
+  for (const g of got) if (g.ok) for (const r of g.value) cur.set(String(r.id), r);
+  return rows.map((p) => {
+    if (p.action !== "update") return p;
+    const c = cur.get(String(p.data._id));
+    if (!c) return { ...p, action: "error", message: "Ya no existe en la tienda" };
+    const changes = diffRow(c, p.data, labels);
+    if (!changes.length) return { ...p, action: "skip", message: "Ya existe y no cambia nada", changes };
+    return { ...p, message: `Cambia: ${changes.map((x) => x.label).join(", ")}`, changes };
+  });
+}
+/** Lo que se guarda al actualizar: solo lo que cambia (o, si no se pudo comparar, lo que viene lleno). */
+const updateSet = (r: Prepared, clean: (d: Row) => Row) => (r.changes ? Object.fromEntries(r.changes.map((c) => [c.field, c.after])) : clean(r.data));
 
 /** Documentos de un tercero para comparar: con y sin dígito de verificación (900123456-7 = 900123456). */
 function docKeys(v: unknown): string[] {
@@ -105,6 +141,12 @@ function regime(v: unknown): string | null | "x" {
 const col = (key: string, label: string, aliases: string[], extra: Partial<Column> = {}): Column => ({ key, label, aliases: [label, ...aliases].map(fold), ...extra });
 
 // ------------------------------------------------------------------ Terceros
+const TERCERO_LABELS: Record<string, string> = {
+  name: "Nombre", trade_name: "Nombre comercial", kinds: "Tipo", person_type: "Persona", document_type: "Tipo de documento", document_number: "Documento",
+  email: "Correo", mobile: "Celular", phone: "Teléfono", contact_name: "Contacto", address: "Dirección", city: "Ciudad", department: "Departamento",
+  country: "País", birthday: "Cumpleaños", tax_regime: "Régimen", price_list: "Lista de precios", supplier_payment_days: "Días de pago a proveedor",
+  tags: "Etiquetas", notes: "Notas", active: "Activo", credit_enabled: "Crédito", credit_limit: "Cupo", credit_days: "Días de crédito",
+};
 const terceros: ImportDef = {
   key: "terceros", icon: "👥", title: "Terceros", perms: ["clients"], canUpdate: true,
   detail: "Clientes, proveedores, trabajadores… Si el documento ya existe se omite (o se actualiza si lo pides). Los que sean «proveedor» quedan también listos para las compras.",
@@ -141,11 +183,14 @@ const terceros: ImportDef = {
   async prepare(rows, ctx) {
     ctx.step("Revisando terceros con la base…");
     const existing = await all((a, b) => sb().from("billing_customers").select("id,name,document_number").eq("store_id", ctx.storeId).order("id").range(a, b));
-    const byDoc = new Map<string, Row>(), byName = new Map<string, Row>();
-    for (const e of existing) { for (const k of docKeys(e.document_number)) byDoc.set(k, e); if (!txt(e.document_number)) byName.set(fold(e.name), e); }
+    const byDoc = new Map<string, Row>(), byName = new Map<string, Row>(), nameCount = new Map<string, number>();
+    for (const e of existing) {
+      for (const k of docKeys(e.document_number)) byDoc.set(k, e);
+      if (!txt(e.document_number)) { byName.set(fold(e.name), e); nameCount.set(fold(e.name), (nameCount.get(fold(e.name)) ?? 0) + 1); }
+    }
     const seen = new Set<string>();
     const canCredit = ctx.can("credit");
-    return rows.map(({ line, v }) => {
+    const out: Prepared[] = rows.map(({ line, v }) => {
       const name = up(v.name);
       const p: Prepared = { line, label: name || "(sin nombre)", detail: txt(v.doc), action: "create", message: "Nuevo", data: {} };
       const fail = (m: string) => ({ ...p, action: "error" as const, message: m });
@@ -168,6 +213,8 @@ const terceros: ImportDef = {
       const key = keys[0] ?? `n:${fold(name)}`;
       if (seen.has(key)) return fail("Está repetido en el archivo");
       seen.add(key);
+      // Sin documento se reconoce por el nombre solo si hay UNO con ese nombre (y sin documento): nunca se adivina.
+      if (!keys.length && (nameCount.get(fold(name)) ?? 0) > 1) return fail(`Hay ${nameCount.get(fold(name))} terceros sin documento que se llaman así: agrega el documento para saber cuál es`);
       const hit = keys.map((x) => byDoc.get(x)).find(Boolean) ?? (keys.length ? undefined : byName.get(fold(name)));
       const docType0 = dt ?? (txt(v.doc) ? (/-\s*\d$/.test(txt(v.doc)) || /^(8|9)\d{8}/.test(docKey(v.doc)) ? "NIT" : "CC") : "CC");
       const person = fold(v.person).startsWith("jur") ? "juridica" : fold(v.person).startsWith("nat") ? "natural" : docType0 === "NIT" ? "juridica" : "natural";
@@ -192,6 +239,7 @@ const terceros: ImportDef = {
       }
       return { ...p, message: `Nuevo ${k.map((x) => ({ customer: "cliente", supplier: "proveedor", employee: "trabajador", seller: "vendedor", partner: "asociado", carrier: "transportador", other: "otro" })[x]).join(" y ")}${creditIgnored ? " (el crédito no se carga: falta permiso de créditos)" : ""}`, data };
     });
+    return ctx.opts.update ? withChanges(out, "billing_customers", canCredit ? TERCERO_LABELS : Object.fromEntries(Object.entries(TERCERO_LABELS).filter(([k]) => !k.startsWith("credit_"))), ctx.step) : out;
   },
   async apply(rows, ctx) {
     const res: Result = { done: 0, skipped: rows.filter((r) => r.action === "skip").length, failed: [] };
@@ -225,7 +273,7 @@ const terceros: ImportDef = {
       }
     }
     await pool(rows.filter((r) => r.action === "update"), 4, async (r) => {
-      const { error } = await sb().from("billing_customers").update({ ...clean(r.data, false), updated_at: new Date().toISOString() }).eq("id", String(r.data._id));
+      const { error } = await sb().from("billing_customers").update({ ...updateSet(r, (d) => clean(d, false)), updated_at: new Date().toISOString() }).eq("id", String(r.data._id));
       if (error) res.failed.push({ line: r.line, label: r.label, error: error.message }); else res.done++;
     }, ctx.step, "Actualizando terceros");
     // Los proveedores quedan también en la lista de compras (si se tiene el permiso).
@@ -249,6 +297,9 @@ const terceros: ImportDef = {
 };
 
 // ------------------------------------------------------------------ Proveedores (compras)
+const SUPPLIER_LABELS: Record<string, string> = {
+  name: "Nombre", nit: "NIT", contact_name: "Contacto", phone: "Teléfono", email: "Correo", address: "Dirección", payment_days: "Días de pago", notes: "Notas", active: "Activo",
+};
 const proveedores: ImportDef = {
   key: "proveedores", icon: "🚚", title: "Proveedores de compras", perms: ["suppliers"], canUpdate: true,
   detail: "Los proveedores que usas en los ingresos de factura. Se reconocen por NIT (o por nombre si no tienen).",
@@ -267,25 +318,36 @@ const proveedores: ImportDef = {
   async prepare(rows, ctx) {
     ctx.step("Revisando proveedores con la base…");
     const existing = await all((a, b) => sb().from("erp_suppliers").select("id,name,nit").eq("store_id", ctx.storeId).order("id").range(a, b));
-    const byKey = new Map<string, Row>();
-    for (const e of existing) { for (const k of docKeys(e.nit)) byKey.set(k, e); byKey.set(`n:${fold(e.name)}`, e); }
+    const byKey = new Map<string, Row>(), nameCount = new Map<string, number>();
+    for (const e of existing) {
+      for (const k of docKeys(e.nit)) byKey.set(k, e);
+      byKey.set(`n:${fold(e.name)}`, e);
+      nameCount.set(fold(e.name), (nameCount.get(fold(e.name)) ?? 0) + 1);
+    }
     const seen = new Set<string>();
-    return rows.map(({ line, v }) => {
+    const out: Prepared[] = rows.map(({ line, v }) => {
       const name = up(v.name);
       const p: Prepared = { line, label: name || "(sin nombre)", detail: txt(v.nit), action: "create", message: "Nuevo", data: {} };
       if (!name) return { ...p, action: "error", message: "Falta el nombre" };
       const days = toNumber(v.days);
       if ((days ?? 0) < 0) return { ...p, action: "error", message: "Los días de pago no pueden ser negativos" };
-      const keys = [...docKeys(v.nit), `n:${fold(name)}`];
+      const nitKeys = docKeys(v.nit);
+      const keys = [...nitKeys, `n:${fold(name)}`];
       if (seen.has(keys[0])) return { ...p, action: "error", message: "Está repetido en el archivo" };
       seen.add(keys[0]);
-      const hit = keys.map((k) => byKey.get(k)).find(Boolean);
+      const byNit = nitKeys.map((k) => byKey.get(k)).find(Boolean);
+      const byName = byNit ? undefined : byKey.get(`n:${fold(name)}`);
+      // Por nombre solo si es uno y no tiene otro NIT: nunca se adivina cuál es.
+      if (byName && (nameCount.get(fold(name)) ?? 0) > 1) return { ...p, action: "error", message: `Hay ${nameCount.get(fold(name))} proveedores que se llaman así: agrega el NIT para saber cuál es` };
+      if (byName && nitKeys.length && txt(byName.nit)) return { ...p, action: "error", message: `Ya hay un proveedor con ese nombre y otro NIT (${txt(byName.nit)}): revisa cuál es` };
+      const hit = byNit ?? byName;
       const data: Row = { name, nit: txt(v.nit) ? docKey(txt(v.nit).replace(/-\s*\d$/, "")) : null, contact_name: orNull(v.contact) && up(v.contact), phone: orNull(v.phone),
         email: email(v.email), address: orNull(v.address) && up(v.address), payment_days: days === null ? null : Math.min(720, Math.floor(days)), notes: orNull(v.notes),
         active: toBool(v.active), _id: hit ? String(hit.id) : null };
       if (hit) return ctx.opts.update ? { ...p, action: "update", message: "Ya existe: se actualizan los datos que vienen llenos", data } : { ...p, action: "skip", message: "Ya existe (no se cambia)", data };
       return { ...p, data };
     });
+    return ctx.opts.update ? withChanges(out, "erp_suppliers", SUPPLIER_LABELS, ctx.step) : out;
   },
   async apply(rows, ctx) {
     const res: Result = { done: 0, skipped: rows.filter((r) => r.action === "skip").length, failed: [] };
@@ -302,7 +364,7 @@ const proveedores: ImportDef = {
       }
     }
     await pool(rows.filter((r) => r.action === "update"), 4, async (r) => {
-      const { error } = await sb().from("erp_suppliers").update({ ...clean(r.data), updated_at: new Date().toISOString() }).eq("id", String(r.data._id));
+      const { error } = await sb().from("erp_suppliers").update({ ...updateSet(r, clean), updated_at: new Date().toISOString() }).eq("id", String(r.data._id));
       if (error) res.failed.push({ line: r.line, label: r.label, error: error.message }); else res.done++;
     }, ctx.step, "Actualizando proveedores");
     return res;
@@ -319,7 +381,7 @@ const categorias: ImportDef = {
     const existing = await all((a, b) => sb().from("product_categories").select("id,name").eq("store_id", ctx.storeId).range(a, b));
     const byName = new Map(existing.map((c) => [fold(c.name), c]));
     const seen = new Set<string>();
-    return rows.map(({ line, v }) => {
+    const out: Prepared[] = rows.map(({ line, v }) => {
       const name = up(v.name);
       const p: Prepared = { line, label: name || "(sin nombre)", detail: "", action: "create", message: "Nueva", data: {} };
       if (!name) return { ...p, action: "error", message: "Falta el nombre" };
@@ -331,6 +393,8 @@ const categorias: ImportDef = {
       if (hit) return ctx.opts.update ? { ...p, action: "update", message: "Ya existe: se actualiza orden / activa", data } : { ...p, action: "skip", message: "Ya existe", data };
       return { ...p, data };
     });
+    // El nombre es el que reconoce la categoría: al actualizar solo cambian el orden y si está activa.
+    return ctx.opts.update ? withChanges(out, "product_categories", { sort_order: "Orden", active: "Activa" }, ctx.step) : out;
   },
   async apply(rows, ctx) {
     const res: Result = { done: 0, skipped: rows.filter((r) => r.action === "skip").length, failed: [] };
@@ -338,7 +402,8 @@ const categorias: ImportDef = {
     for (const r of rows.filter((x) => x.action === "create" || x.action === "update")) {
       const q = r.action === "create"
         ? sb().from("product_categories").insert({ store_id: ctx.storeId, active: true, ...clean(r.data) })
-        : sb().from("product_categories").update(clean(r.data)).eq("id", String(r.data._id));
+        // Sin comparar (no se pudo leer lo actual): todo lo lleno menos el nombre (con él se reconoció).
+        : sb().from("product_categories").update(r.changes ? updateSet(r, clean) : Object.fromEntries(Object.entries(clean(r.data)).filter(([k]) => k !== "name"))).eq("id", String(r.data._id));
       const { error } = await q;
       if (error) res.failed.push({ line: r.line, label: r.label, error: error.message }); else res.done++;
     }

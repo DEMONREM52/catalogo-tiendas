@@ -1776,6 +1776,17 @@ export const RELEASES: Release[] = [
       { icon: "📐", text: "Guardas la plantilla" },
     ],
   },
+  {
+    id: 172, date: "2026-11-28", title: "👀 Antes y después al importar terceros, proveedores y categorías",
+    summary: "Al subir un Excel en «Importar y exportar» con «Actualizar los que ya existen», ahora ves campo por campo lo que hay y lo que queda (por ejemplo Celular: 300… → 301…); los que no cambian nada se omiten y solo se guarda lo que cambia. Si alguien cambia uno de esos datos mientras revisas, te avisa antes de guardar. Si dos terceros o proveedores se llaman igual y no hay documento o NIT, RemHub no adivina cuál es: te pide el documento. Las plantillas traen una hoja de instrucciones.",
+    paths: ["/dashboard/datos"],
+    demo: [
+      { icon: "📥", text: "Subes terceros" },
+      { icon: "👀", text: "Celular: 300… → 301…" },
+      { icon: "⚪", text: "Sin cambios: se omite" },
+      { icon: "✅", text: "Guardas solo lo que cambia" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

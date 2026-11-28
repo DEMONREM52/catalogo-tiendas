@@ -11,7 +11,7 @@ import { DateField } from "@/components/forms/Fields";
 import { downloadXlsx, type XSheet } from "@/lib/data/xlsx";
 import { fold, pickSheet, readTable, type TableSheet } from "@/lib/data/read-table";
 import { EXPORTS, type ExportDef } from "./exports";
-import { IMPORTS, type ImportDef, type Prepared, type Result } from "./imports";
+import { IMPORTS, showValue, type ImportDef, type Prepared, type Result } from "./imports";
 import { SkeletonDashboard } from "@/components/ui/Skeleton";
 
 // El asistente (filtros, columnas, plantillas) se baja solo al abrirlo.
@@ -291,10 +291,12 @@ function Importer({ def, access, onBack }: { def: ImportDef; access: Access; onB
     setStep("Revisando otra vez con la base…");
     const fresh = await check();
     if (!fresh) { setBusy(false); setStep(""); return; }
-    const freshSave = fresh.filter((r) => r.action === "create" || r.action === "update").length;
-    if (freshSave !== toSave) {
+    // Lo que se guarda tiene que ser exactamente lo revisado: mismas filas, mismos valores de antes y de después.
+    const sign = (list: Prepared[]) => JSON.stringify(list.filter((r) => r.action === "create" || r.action === "update").map((r) => [r.line, r.action, r.changes ?? null]));
+    if (sign(fresh) !== sign(prepared)) {
+      const freshSave = fresh.filter((r) => r.action === "create" || r.action === "update").length;
       setPrepared(fresh); setBusy(false); setStep("");
-      return void Swal.fire({ ...swal, icon: "info", title: "Algo cambió mientras tanto", text: `Ahora son ${freshSave} filas para importar (antes ${toSave}). Revisa la lista y vuelve a confirmar.` });
+      return void Swal.fire({ ...swal, icon: "info", title: "Algo cambió mientras revisabas", text: `Otra persona cambió algunos de estos datos. La lista ya muestra lo de ahora (${freshSave} filas para importar): revísala y vuelve a confirmar.` });
     }
     try {
       const res = await def.apply(fresh, { storeId: access.storeId, can: access.can, opts: { update, warehouseId }, fileName: file?.name ?? "archivo", step: setStep });
@@ -314,13 +316,35 @@ function Importer({ def, access, onBack }: { def: ImportDef; access: Access; onB
   }
 
   function template() {
-    downloadXlsx(`plantilla-${def.key}`, [{ name: def.title.slice(0, 31), head: def.columns.map((c) => c.label), rows: def.sample }]);
+    // La hoja de datos primero (se llena y se sube tal cual) y una hoja con qué va en cada columna.
+    void downloadXlsx(`plantilla-${def.key}.xlsx`, [
+      { name: def.title.slice(0, 31), head: def.columns.map((c) => c.label), rows: def.sample, totals: false },
+      { name: "Instrucciones", head: ["Columna", "Obligatoria", "Qué va"], table: false,
+        rows: [...def.columns.map((c) => [c.label, c.required ? "Sí" : "No", c.hint ?? ""]),
+          ["", "", ""], ["Cómo se reconoce", "", def.detail], ["Celdas vacías", "", "Una celda vacía nunca borra lo que ya hay: solo se cambian los datos que vengan llenos."],
+          ["Antes de guardar", "", "RemHub muestra qué es nuevo, qué cambia (antes → después) y qué tiene errores. Nada se guarda hasta que confirmes."]] },
+    ]);
   }
   function errorReport() {
     const rows: Array<Array<string | number>> = [];
     for (const r of prepared ?? []) if (r.action === "error") rows.push([r.line, r.label, r.message]);
     for (const f of result?.failed ?? []) rows.push([f.line, f.label, f.error]);
     downloadXlsx(`errores-${def.key}`, [{ name: "Errores", head: ["Fila del archivo", "Dato", "Problema"], rows }]);
+  }
+  /** Todo lo que pasaría, fila por fila y campo por campo (antes de guardar nada). */
+  function reviewReport() {
+    const rows: Array<Array<string | number>> = [];
+    for (const r of prepared ?? []) {
+      const base = [r.line, r.label, ACTION[r.action][0], r.message];
+      if (r.changes?.length) for (const c of r.changes) rows.push([...base, c.label, showValue(c.before), showValue(c.after)]);
+      else rows.push([...base, "", "", ""]);
+    }
+    void downloadXlsx(`revision-${def.key}.xlsx`, {
+      meta: { company: access.storeName, title: `Revisión: importar ${def.title.toLowerCase()}`, subtitle: "Lo que pasaría al importar (todavía no se ha guardado nada)", filters: [["Archivo", file?.name ?? ""], ["Actualizar los que existen", update ? "Sí" : "No"]],
+        kpis: [{ label: "Nuevas", value: counts.create, type: "int" }, { label: "Se actualizan", value: counts.update, type: "int" }, { label: "Se omiten", value: counts.skip, type: "int" }, { label: "Con error", value: counts.error, type: "int" }] },
+      sheets: [{ name: "Revisión", head: ["Fila del archivo", "Dato", "Qué pasa", "Detalle", "Campo", "Antes", "Después"], rows,
+        columns: [undefined, undefined, { cond: [{ when: "contains", value: "Error", tone: "bad" }, { when: "contains", value: "Actualiza", tone: "info" }] }] }],
+    });
   }
 
   const shown = (prepared ?? []).filter((r) => filter === "all" || r.action === filter);
@@ -359,7 +383,7 @@ function Importer({ def, access, onBack }: { def: ImportDef; access: Access; onB
             </label>
           ) : null}
           {def.canUpdate ? (
-            <label className="flex items-center gap-2"><input type="checkbox" checked={update} onChange={(e) => setUpdate(e.target.checked)} /> Actualizar los que ya existen <span className="text-xs" style={{ color: "var(--t-muted)" }}>(solo con los datos que vengan llenos)</span></label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={update} onChange={(e) => setUpdate(e.target.checked)} /> Actualizar los que ya existen <span className="text-xs" style={{ color: "var(--t-muted)" }}>(solo con los datos que vengan llenos; verás el antes y el después)</span></label>
           ) : null}
           {sheets.length > 1 ? (
             <label className="flex items-center gap-2">Hoja
@@ -391,7 +415,10 @@ function Importer({ def, access, onBack }: { def: ImportDef; access: Access; onB
               return <button key={k} type="button" onClick={() => setFilter(k)} className="rounded-full border px-3 py-1 text-xs font-bold"
                 style={{ borderColor: filter === k ? color : "var(--t-card-border)", color: filter === k ? color : undefined }}>{label} · {n}</button>;
             })}
-            {counts.error ? <button type="button" onClick={errorReport} className="ml-auto rounded-full border px-3 py-1 text-xs" style={{ borderColor: "var(--t-card-border)" }}>⬇️ Errores en Excel</button> : null}
+            <span className="ml-auto flex gap-1.5">
+              {counts.error ? <button type="button" onClick={errorReport} className="rounded-full border px-3 py-1 text-xs" style={{ borderColor: "var(--t-card-border)" }}>⬇️ Errores en Excel</button> : null}
+              <button type="button" onClick={reviewReport} className="rounded-full border px-3 py-1 text-xs" style={{ borderColor: "var(--t-card-border)" }}>⬇️ Revisión en Excel</button>
+            </span>
           </div>
           {!prepared.length ? <p className="mt-3 text-sm">El archivo no tiene filas debajo de los títulos.</p> : (
             <div className="mt-3 max-h-[55vh] overflow-auto rounded-xl border" style={{ borderColor: "var(--t-card-border)" }}>
@@ -407,7 +434,11 @@ function Importer({ def, access, onBack }: { def: ImportDef; access: Access; onB
                         <td className="px-2 py-1 tabular-nums">{r.line}</td>
                         <td className="px-2 py-1 font-semibold">{r.label}</td>
                         <td className="px-2 py-1" style={{ color: "var(--t-muted)" }}>{r.detail}</td>
-                        <td className="px-2 py-1"><span className="mr-1 rounded-full px-2 py-0.5 text-[10px] font-black" style={{ background: `color-mix(in oklab, ${color} 18%, transparent)`, color }}>{label}</span>{r.message}</td>
+                        <td className="px-2 py-1"><span className="mr-1 rounded-full px-2 py-0.5 text-[10px] font-black" style={{ background: `color-mix(in oklab, ${color} 18%, transparent)`, color }}>{label}</span>{r.message}
+                          {r.action === "update" && r.changes?.length ? (
+                            <span className="mt-0.5 block">{r.changes.map((c) => <span key={c.field} className="block"><span style={{ color: "var(--t-muted)" }}>{c.label}:</span> <s style={{ color: "var(--t-muted)" }}>{showValue(c.before)}</s> → <b>{showValue(c.after)}</b></span>)}</span>
+                          ) : null}
+                        </td>
                       </tr>
                     );
                   })}

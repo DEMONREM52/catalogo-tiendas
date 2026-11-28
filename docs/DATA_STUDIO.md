@@ -27,7 +27,7 @@ Pedido «REMHUB DATA STUDIO PRO» (47 secciones, 27/11/2026): importar, exportar
 | 1. Revisión | ✅ | Sección 1. |
 | 2-3. Motor profesional | ✅ | Ver §4. |
 | 4. Selector de columnas y plantillas | ✅ | Ver §4c. Falta: exportar «los seleccionados» desde las listas (hoy: filtrados o todos). |
-| 5-6. Importación, actualización masiva y simulación | 🟡 | **Productos hecho** (§22, ver §4b). Falta: llevar el mismo antes → después a terceros, proveedores y categorías en «Importar y exportar». |
+| 5-6. Importación, actualización masiva y simulación | ✅ | Productos (§22, ver §4b). Terceros, proveedores y categorías: antes → después campo por campo, «sin cambios» se omite, se guarda solo lo que cambia, al confirmar se compara con lo revisado (si otra persona cambió algo, avisa y no guarda), nombres repetidos sin documento/NIT no se adivinan, «Revisión en Excel» y plantillas con hoja de instrucciones (`src/lib/data/diff.ts`, 4 pruebas). Cartera, cuentas por pagar y conteo siguen por sus funciones de negocio (crean saldos iniciales o un ajuste; no se «actualizan»). |
 | 7. Integración en módulos | 🟡 | Hecho: todo lo que usa el motor (10 lugares) mejora solo; portada en «Importar y exportar». Falta: pasar los CSV a Excel donde convenga. |
 | 8. Imágenes, enlaces, QR | 🟡 | El motor ya pone fotos (sin deformar, la misma foto una sola vez) y enlaces. Falta llevarlo a las exportaciones de productos/catálogo. |
 | 9. Resumen y gráficos | 🟡 | El motor ya hace la hoja «Resumen» con indicadores (fórmulas) y gráficos nativos (columnas, barras, líneas, torta). Falta en los informes. |
