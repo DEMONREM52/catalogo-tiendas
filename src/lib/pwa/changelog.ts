@@ -1765,6 +1765,17 @@ export const RELEASES: Release[] = [
       { icon: "✅", text: "Aplicas solo lo que elegiste" },
     ],
   },
+  {
+    id: 171, date: "2026-11-28", title: "⚙️ Exporta a Excel a tu manera y guárdalo como plantilla",
+    summary: "En «Importar y exportar», el botón ⚙️ de cada tema abre un asistente: filtras (en productos por categoría, estado, existencias o nombre), eliges qué columnas salen, en qué orden y con qué nombre, el color y si lleva portada, y ves las primeras filas antes de descargar. Productos puede salir con fotos, valor del inventario y margen con fórmulas, resumen por categoría con gráfico e indicadores. El diseño se guarda como plantilla tuya o compartida con la tienda.",
+    paths: ["/dashboard/datos"],
+    demo: [
+      { icon: "⚙️", text: "Personalizar productos" },
+      { icon: "☑️", text: "Eliges y ordenas columnas" },
+      { icon: "🖼️", text: "Con fotos y gráfico" },
+      { icon: "📐", text: "Guardas la plantilla" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

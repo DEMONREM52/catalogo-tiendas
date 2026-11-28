@@ -5,6 +5,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { buildXlsxAsync, type XBook, type XCell } from "../../src/lib/data/xlsx";
+import { applyLayout } from "../../src/lib/data/export-layout";
+import { productKpis, productSheets } from "../../src/lib/data/product-export";
 
 const out = path.join(process.cwd(), "docs", "ejemplos-excel");
 fs.mkdirSync(out, { recursive: true });
@@ -144,5 +146,20 @@ await save("productos-para-actualizar-PRUEBA.xlsx", {
       "Unidades (solo lectura)", "Costo (solo lectura)", "Activo", "Descripción", "Foto", "Creado", "ID RemHub (no cambiar)"],
     rows: productos.map((p, i) => [p[0], p[1], p[2], p[3].toUpperCase(), p[6], p[7], p[6], p[6], p[6], p[4], p[5], "Sí", i === 0 ? "Acero inoxidable" : "", "", "27/11/2026", SAMPLE_IDS[i]]),
   }],
+});
+// 7. §42: productos filtrados con plantilla (columnas ocultas, movidas y renombradas), fotos, fórmulas, portada y gráfico.
+//    El mismo código que «Importar y exportar → ⚙️ Productos» (productSheets + applyLayout + productKpis).
+const cats = new Map([["c1", "COCINA"], ["c2", "BELLEZA"], ["c3", "TECNOLOGÍA"], ["c4", "HOGAR"]]);
+const catId: Record<string, string> = { Cocina: "c1", Belleza: "c2", Tecnología: "c3", Hogar: "c4" };
+const rawRows = productos.map((p, i) => ({ id: SAMPLE_IDS[i], sku: p[0], barcode: p[1], name: p[2], category_id: catId[p[3]], description: "", price_1: p[6], price_2: p[7], price_3: p[6], price_4: p[6], price_5: p[6],
+  stock: p[4], cost_price: p[5], active: true, image_url: "", created_at: "2026-11-27" }));
+const raw = productSheets(rawRows, cats, { withCost: true, pics: productos.map((_, i) => (i % 2 === 0 ? photo : null)) });
+const plantilla = { cols: [{ src: "Imagen" }, { src: "Nombre" }, { src: "Referencia" }, { src: "Categoría" }, { src: "Precio 3", label: "Precio detal" }, { src: "Precio 2" },
+  { src: "Activo", hide: true }, { src: "Descripción", hide: true }, { src: "Foto", hide: true }, { src: "Creado", hide: true }] };
+const final = raw.map((sh) => (sh.name === "Productos" ? applyLayout(sh, plantilla) : sh));
+await save("productos-con-plantilla-PRUEBA.xlsx", {
+  meta: { company, user, generatedAt: when, theme: "verde", title: "Productos", subtitle: "Exportado desde RemHub · Importar y exportar",
+    filters: [["Existencias", "Con unidades"], ["Plantilla", "Lista para vendedores (prueba)"]], kpis: productKpis(final, raw) },
+  sheets: final,
 });
 console.log(`Listo: ${out}`);

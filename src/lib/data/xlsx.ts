@@ -84,6 +84,7 @@ export type XSheet = {
 };
 
 export type XThemeKey = "amethyst" | "profesional" | "minimalista" | "corporativo" | "azul" | "verde" | "bn";
+/** `formula` puede nombrar la tabla de una hoja como «{tabla:Productos}» (p. ej. SUBTOTAL(109,{tabla:Productos}[Unidades])). */
 export type XKpi = { label: string; value?: number | string | null; formula?: string; type?: XColType; hint?: string };
 export type XMeta = {
   company?: string;
@@ -695,8 +696,20 @@ export function buildBook(book: XBook): Built {
       rows.push(`<row r="${r}" ht="22" customHeight="1">${t(`B${r}`, xfSection, "Indicadores")}<c r="C${r}" s="${xfSection}"/></row>`); r++;
       for (const k of meta.kpis) {
         const xf = kpiXf(k.type);
-        const val = k.formula
-          ? `<c r="C${r}" s="${xf}"${typeof k.value === "string" ? ' t="str"' : ""}><f>${xmlEsc(k.formula)}</f>${k.value === null || k.value === undefined ? "" : `<v>${typeof k.value === "number" ? k.value : xmlEsc(k.value)}</v>`}</c>`
+        // «{tabla:Productos}» = la tabla de esa hoja, sea cual sea su número. Sin tabla, queda el valor ya calculado.
+        let formula = k.formula;
+        if (formula?.includes("{tabla:")) {
+          let missing = false;
+          formula = formula.replace(/\{tabla:([^}]+)\}/g, (_m, sheet: string) => {
+            const i = dataSheets.findIndex((d) => d.name === sheet);
+            const tn = i >= 0 ? tableNames[i] : undefined;
+            if (!tn) missing = true;
+            return tn ?? "";
+          });
+          if (missing) formula = undefined;
+        }
+        const val = formula
+          ? `<c r="C${r}" s="${xf}"${typeof k.value === "string" ? ' t="str"' : ""}><f>${xmlEsc(formula)}</f>${k.value === null || k.value === undefined ? "" : `<v>${typeof k.value === "number" ? k.value : xmlEsc(k.value)}</v>`}</c>`
           : typeof k.value === "number" ? `<c r="C${r}" s="${xf}"><v>${k.value}</v></c>` : t(`C${r}`, xf, String(k.value ?? "—"));
         rows.push(`<row r="${r}" ht="24" customHeight="1">${t(`B${r}`, xfKpiLabel, k.label)}${val}${k.hint ? t(`D${r}`, xfSub, k.hint) : ""}</row>`);
         r++;

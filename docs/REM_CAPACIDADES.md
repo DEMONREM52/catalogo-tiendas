@@ -2,7 +2,7 @@
 
 > Generado desde `src/lib/rem` con `npm run rem:catalog`. No lo edites a mano: `tests/rem/catalog-sync.test.ts` falla si quedó viejo.
 
-Versión del catálogo: `c2db91b2` · 119 capacidades · 33 módulos.
+Versión del catálogo: `a1997929` · 119 capacidades · 33 módulos.
 
 Que REM conozca algo no quiere decir que cualquiera lo pueda usar: abre solo lo que la persona puede abrir a mano, y la base vuelve a revisar el permiso en cada consulta o cambio.
 
@@ -40,7 +40,7 @@ Que REM conozca algo no quiere decir que cualquiera lo pueda usar: abre solo lo 
 | Usuarios y permisos | `/dashboard/store/users` | Para crear los usuarios del equipo y decidir qué puede hacer cada uno. | crear un usuario (4 pasos) |
 | Puntos | `/dashboard/puntos` | Para configurar los puntos de venta y las bodegas de la tienda. | — |
 | Funciones opcionales | `/dashboard/vender-mas` | Funciones que se encienden o se apagan, como carritos abandonados, «Avísame cuando llegue», cupones, envío gratis y recompra. Vienen apagadas. | — |
-| Importar y exportar | `/dashboard/datos` | Para descargar en Excel los datos de la tienda y para subir datos desde Excel. | — |
+| Importar y exportar | `/dashboard/datos` | Para descargar en Excel los datos de la tienda (productos, existencias, terceros, cartera, ventas, compras, traslados, gastos, caja y más) y para subir datos desde Excel. Con ⚙️ en cada tema eliges filtros, qué columnas salen, su orden y su nombre, el color, la portada y, en productos, las fotos; ese diseño se guarda como plantilla propia o compartida con la tienda. Cada descarga queda en la auditoría. | exportar a Excel con mis columnas (6 pasos) |
 | Copias y seguridad | `/dashboard/seguridad` | Para las copias de seguridad de la tienda. | — |
 | Auditoría | `/dashboard/auditoria` | Muestra quién hizo qué, cuándo y qué cambió en la tienda. | — |
 

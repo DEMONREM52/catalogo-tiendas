@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildXlsxAsync, type XCell } from "../../src/lib/data/xlsx";
-import { pickSheet } from "../../src/lib/data/read-table";
+import { dropTotalsRow, pickSheet } from "../../src/lib/data/read-table";
 import { matchRows, parseCsv, reviewRows, toRows } from "../../src/lib/data/product-import";
 import type { CurrentProduct, UpdField } from "../../src/lib/data/product-update";
 
@@ -22,7 +22,8 @@ const ALL = new Set<UpdField>(["name", "barcode", "category", "description", "p1
 
 async function roundTrip(rows: XCell[][]) {
   const { default: readXlsxFile } = await import("read-excel-file/node");
-  const bytes = await buildXlsxAsync({ meta: { company: "PRUEBA", title: "Productos" }, sheets: [{ name: "Productos", head: HEAD, rows }] });
+  // Con fila de totales al pie, como sale la exportación real.
+  const bytes = await buildXlsxAsync({ meta: { company: "PRUEBA", title: "Productos" }, sheets: [{ name: "Productos", head: HEAD, rows, totals: true }] });
   const sheets = (await readXlsxFile(Buffer.from(bytes))) as Array<{ sheet: string; data: unknown[][] }>;
   const book = sheets.map((s) => ({ name: s.sheet, rows: s.data }));
   return book[pickSheet(book, { name: "Productos", known: ["id remhub", "nombre", "referencia"] })].rows;
@@ -88,6 +89,14 @@ test("un Excel propio sin ID: por referencia, luego por código de barras; nunca
   assert.match(r[4].errors[0], /Repetido en el archivo/);
   const only = review(parseCsv(csv), { mode: "update_only" });
   assert.deepEqual(only.map((x) => x.kind), ["update", "update", "missing", "missing", "error"], "«solo actualizar» nunca crea");
+});
+
+test("la fila de totales del pie no es un producto; un producto que se llama «Total» sí", async () => {
+  const table = await roundTrip(exported());
+  assert.equal(toRows(table).rows.length, 3, "3 productos, sin la fila «Total»");
+  assert.deepEqual(dropTotalsRow([["Nombre", "Unidades"], ["OLLA", 5], ["Total", 5]]), [["Nombre", "Unidades"], ["OLLA", 5]]);
+  assert.deepEqual(dropTotalsRow([["Referencia", "Nombre"], ["TOTAL", "TOTAL LIMPIEZA 1L"]]).length, 2);
+  assert.deepEqual(dropTotalsRow([["Imagen", "Nombre", "Unidades"], [null, "OLLA", 5], ["Total", null, "$ 5"]]).length, 2, "con la columna de fotos primero");
 });
 
 test("una sola columna «precio»: al actualizar cuenta para los 5 (se ve en la revisión)", () => {

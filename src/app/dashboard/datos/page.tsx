@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -12,6 +13,9 @@ import { fold, pickSheet, readTable, type TableSheet } from "@/lib/data/read-tab
 import { EXPORTS, type ExportDef } from "./exports";
 import { IMPORTS, type ImportDef, type Prepared, type Result } from "./imports";
 import { SkeletonDashboard } from "@/components/ui/Skeleton";
+
+// El asistente (filtros, columnas, plantillas) se baja solo al abrirlo.
+const ExportWizard = dynamic(() => import("./ExportWizard"), { ssr: false });
 
 /**
  * Importar y exportar: todo lo de la tienda en Excel.
@@ -74,6 +78,7 @@ function ExportPanel({ access }: { access: Access }) {
   const [to, setTo] = useState(() => iso(new Date()));
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState("");
+  const [wizard, setWizard] = useState<ExportDef | null>(null);
 
   const chosen = list.filter((e) => picked.has(e.key));
   const usesRange = chosen.some((e) => e.usesRange);
@@ -108,6 +113,7 @@ function ExportPanel({ access }: { access: Access }) {
         title: defs.length === 1 ? defs[0].title : "Exportación de datos",
         subtitle: "Exportado desde RemHub · Importar y exportar",
         filters: [["Temas", defs.map((d) => d.title).join(", ")], ...(ranged ? [["Desde", dmy(from)], ["Hasta", dmy(to)]] as Array<[string, string]> : [])],
+        kpis: defs.length === 1 ? defs[0].kpis?.(sheets, sheets) : undefined,
         notes: ["Para volver a importar: edita la hoja del tema y súbela en Importar y exportar. Las columnas «(solo lectura)» no se importan."],
       },
     });
@@ -134,7 +140,10 @@ function ExportPanel({ access }: { access: Access }) {
                 <span className="block text-sm font-black">{e.icon} {e.title}{e.usesRange ? <span className="ml-1 text-[10px] font-semibold" style={{ color: "var(--t-muted)" }}>📅 por fechas</span> : null}</span>
                 <span className="block text-xs" style={{ color: "var(--t-muted)" }}>{e.detail}</span>
               </span>
-              <button type="button" disabled={busy} onClick={(ev) => { ev.preventDefault(); void run([e]); }} className="ml-auto shrink-0 self-start rounded-lg border px-2 py-1 text-[11px] font-bold disabled:opacity-50" style={{ borderColor: "var(--t-card-border)" }} title={`Descargar solo ${e.title}`}>⬇️</button>
+              <span className="ml-auto flex shrink-0 flex-col gap-1 self-start">
+                <button type="button" disabled={busy} onClick={(ev) => { ev.preventDefault(); void run([e]); }} className="rounded-lg border px-2 py-1 text-[11px] font-bold disabled:opacity-50" style={{ borderColor: "var(--t-card-border)" }} title={`Descargar solo ${e.title}`}>⬇️</button>
+                <button type="button" disabled={busy} onClick={(ev) => { ev.preventDefault(); setWizard(e); }} className="rounded-lg border px-2 py-1 text-[11px] font-bold disabled:opacity-50" style={{ borderColor: "var(--t-card-border)" }} title={`Personalizar ${e.title}: filtros, columnas, fotos, tema y plantillas`} aria-label={`Personalizar ${e.title}`}>⚙️</button>
+              </span>
             </label>
           );
         })}
@@ -152,7 +161,9 @@ function ExportPanel({ access }: { access: Access }) {
         </button>
         {step ? <p className="w-full text-xs" style={{ color: "var(--t-muted)" }}>{step}</p> : null}
         {usesRange ? <p className="w-full text-[11px]" style={{ color: "var(--t-muted)" }}>Las fechas aplican a ventas, compras, traslados, gastos y caja. Lo demás sale completo.</p> : null}
+        <p className="w-full text-[11px]" style={{ color: "var(--t-muted)" }}>⚙️ en cada tema: filtros, columnas (elegir, ordenar, renombrar), fotos, tema de color y plantillas guardadas.</p>
       </div>
+      {wizard ? <ExportWizard def={wizard} access={access} range={{ from, to }} onClose={() => setWizard(null)} /> : null}
     </section>
   );
 }

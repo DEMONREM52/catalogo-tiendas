@@ -29,7 +29,21 @@ export async function readTable(file: File): Promise<TableSheet[]> {
   if (name.endsWith(".csv") || name.endsWith(".txt")) return [{ name: file.name, rows: parseCsv(await file.text()) }];
   if (name.endsWith(".xls")) throw new Error("Ese archivo es del formato viejo (.xls). Ábrelo en Excel y guárdalo como «Libro de Excel (.xlsx)» o como CSV.");
   const sheets = await readXlsxFile(file);
-  return sheets.map((s) => ({ name: s.sheet, rows: (s.data as unknown[][]).filter((r) => r.some((x) => x !== null && String(x).trim() !== "")) }));
+  return sheets.map((s) => ({ name: s.sheet, rows: dropTotalsRow((s.data as unknown[][]).filter((r) => r.some((x) => x !== null && String(x).trim() !== ""))) }));
+}
+
+/**
+ * Quita la fila de totales del pie (la que pone RemHub al exportar: «Total» y solo números). Así un Excel exportado
+ * se vuelve a subir sin que esa fila salga como un registro más. Un registro real llamado «Total» tiene textos
+ * (nombre, códigos) y no se quita.
+ */
+export function dropTotalsRow<T extends unknown[]>(rows: T[]): T[] {
+  if (rows.length < 2) return rows;
+  const last = rows[rows.length - 1];
+  const first = last.findIndex((x) => x !== null && x !== undefined && String(x).trim() !== "");
+  if (first < 0 || !/^total(es)?$/i.test(String(last[first]).trim())) return rows;
+  const rest = last.slice(first + 1).filter((x) => x !== null && x !== undefined && String(x).trim() !== "");
+  return rest.every((x) => typeof x === "number" || (typeof x === "string" && /^[$\s\d.,%-]+$/.test(x))) ? rows.slice(0, -1) : rows;
 }
 
 /** Texto sin tildes ni mayúsculas, para comparar encabezados y nombres. */

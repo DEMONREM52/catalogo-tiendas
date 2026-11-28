@@ -4,6 +4,7 @@
  * (incluye la vuelta completa: exportar → editar → volver a subir).
  */
 import { matchProduct, productChanges, type Change, type CurrentProduct, type FileValues, type UpdField } from "./product-update";
+import { dropTotalsRow } from "./read-table";
 
 export type ImportRow = {
   line: number; id: string; name: string; sku: string; barcode: string; category: string; description: string;
@@ -78,7 +79,7 @@ const isPrice = (f: string) => /^p[1-5]$/.test(f);
 
 /** Filas del archivo. `present`: los campos que se pueden actualizar porque el archivo trae su columna. */
 export function toRows(table: unknown[][]): { rows: ImportRow[]; unknown: string[]; present: Set<UpdField>; hasId: boolean } {
-  const [head = [], ...body] = table;
+  const [head = [], ...body] = dropTotalsRow(table);
   const cols = head.map((h) => columnOf(String(h ?? "")));
   const unknown = head.map(String).filter((h, i) => h.trim() && !cols[i]);
   const has = (k: string) => cols.includes(k);

@@ -1,5 +1,7 @@
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { xDate, type XCell, type XSheet } from "@/lib/data/xlsx";
+import { xDate, type XCell, type XImageCell, type XKpi, type XSheet } from "@/lib/data/xlsx";
+import { excelPhotos } from "@/lib/data/xlsx-images";
+import { productKpis, productSheets } from "@/lib/data/product-export";
 
 /**
  * Lo que se puede exportar desde «Importar y exportar». Cada tema arma una o varias hojas de Excel con lo que
@@ -9,10 +11,25 @@ import { xDate, type XCell, type XSheet } from "@/lib/data/xlsx";
  */
 
 export type Range = { from: string; to: string };
-export type Ctx = { storeId: string; can: (p: string) => boolean; range: Range; step: (t: string) => void };
+export type Ctx = {
+  storeId: string; can: (p: string) => boolean; range: Range; step: (t: string) => void;
+  /** Filtros del asistente (clave → valor; vacío = todos). */
+  filters?: Record<string, string>;
+  /** Fotos dentro de las celdas (más lento y más pesado). */
+  photos?: boolean;
+};
+export type ExportFilterDef = { key: string; label: string; type: "select" | "text"; options?: Array<[string, string]>; placeholder?: string };
 export type ExportDef = {
   key: string; icon: string; title: string; detail: string; perms: string[]; usesRange?: boolean;
   build: (ctx: Ctx) => Promise<XSheet[]>;
+  /** Filtros que ofrece el asistente de exportación. */
+  filters?: (storeId: string) => Promise<ExportFilterDef[]>;
+  /** Puede poner fotos. */
+  photos?: boolean;
+  /** Columnas con que la importación reconoce el registro (si se ocultan, se avisa). */
+  keyCols?: string[];
+  /** Indicadores de la portada: `final` = las hojas como salen (columnas elegidas y renombradas); `raw` = como se armaron. */
+  kpis?: (final: XSheet[], raw: XSheet[]) => XKpi[];
 };
 
 type Row = Record<string, unknown>;
@@ -78,27 +95,49 @@ export const EXPORTS: ExportDef[] = [
   {
     key: "productos", icon: "📦", title: "Productos", detail: "Código, nombre, categoría, los 5 precios, unidades, foto y descripción.",
     perms: ["products", "products_view"],
-    async build({ storeId, can, step }) {
+    photos: true,
+    keyCols: ["ID RemHub (no cambiar)", "Referencia"],
+    async filters(storeId) {
+      const { cat } = await lookups(storeId);
+      return [
+        { key: "category", label: "Categoría", type: "select", options: [["", "Todas"], ...[...cat.entries()].sort((a, b) => a[1].localeCompare(b[1])) as Array<[string, string]>] },
+        { key: "active", label: "Estado", type: "select", options: [["", "Activos e inactivos"], ["yes", "Solo activos"], ["no", "Solo inactivos"]] },
+        { key: "stock", label: "Existencias", type: "select", options: [["", "Con y sin unidades"], ["with", "Con unidades"], ["without", "Sin unidades"]] },
+        { key: "q", label: "Nombre o referencia", type: "text", placeholder: "Ej.: OLLA o MV-759" },
+      ];
+    },
+    async build({ storeId, can, step, filters = {}, photos }) {
       step("Productos…");
       const { cat } = await lookups(storeId);
       const base = "id,name,sku,barcode,category_id,description,price_1,price_2,price_3,price_4,price_5,stock,active,image_url,created_at";
+      // Sin los caracteres que cambian el filtro de la base (comodines, comas, paréntesis, puntos).
+      const q = (filters.q ?? "").trim().slice(0, 60).replace(/[%_*,().:\\]/g, " ").trim();
+      const query = (cols: string) => (a: number, b: number) => {
+        let x = sb().from("products").select(cols).eq("store_id", storeId);
+        if (filters.category) x = x.eq("category_id", filters.category);
+        if (filters.active === "yes") x = x.eq("active", true);
+        if (filters.active === "no") x = x.eq("active", false);
+        if (filters.stock === "with") x = x.gt("stock", 0);
+        if (filters.stock === "without") x = x.lte("stock", 0);
+        if (q) x = x.or(`name.ilike.*${q}*,sku.ilike.*${q}*`);
+        return x.order("name").range(a, b);
+      };
       let rows: Row[];
       let withCost = can("costs_view");
       try {
-        rows = await all((a, b) => sb().from("products").select(withCost ? `${base},cost_price` : base).eq("store_id", storeId).order("name").range(a, b));
+        rows = await all(query(withCost ? `${base},cost_price` : base));
       } catch {
         withCost = false;
-        rows = await all((a, b) => sb().from("products").select(base).eq("store_id", storeId).order("name").range(a, b));
+        rows = await all(query(base));
       }
-      return [{
-        name: "Productos",
-        head: ["Referencia", "Código de barras", "Nombre", "Categoría", "Precio 1", "Precio 2", "Precio 3", "Precio 4", "Precio 5",
-          "Unidades (solo lectura)", ...(withCost ? ["Costo (solo lectura)"] : []), "Activo", "Descripción", "Foto", "Creado", "ID RemHub (no cambiar)"],
-        // El ID va al final: con él, «Importar productos» actualiza el producto exacto (aunque cambie la referencia).
-        rows: rows.map((p) => [s(p.sku), s(p.barcode), s(p.name), cat.get(String(p.category_id)) ?? "", n(p.price_1), n(p.price_2), n(p.price_3), n(p.price_4), n(p.price_5),
-          n(p.stock), ...(withCost ? [n(p.cost_price)] : []), yes(p.active), s(p.description), s(p.image_url), xDate(p.created_at), s(p.id)]),
-      }];
+      let pics: Array<XImageCell | null> | undefined;
+      if (photos) {
+        step(`Fotos 0 de ${rows.length}…`);
+        pics = await excelPhotos(rows.map((p) => ({ url: p.image_url as string | null, alt: String(p.name ?? "") })), (d, t) => step(`Fotos ${d} de ${t}…`));
+      }
+      return productSheets(rows, cat, { withCost, pics });
     },
+    kpis: (final, raw) => productKpis(final, raw),
   },
   {
     key: "existencias", icon: "🏭", title: "Existencias por punto", detail: "Cuántas unidades hay de cada producto en cada punto y bodega.",

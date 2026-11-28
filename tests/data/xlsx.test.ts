@@ -103,6 +103,20 @@ test("hoja Resumen con datos del informe, indicadores con fórmula e índice de 
   assert.match(wb, /_xlnm.Print_Titles" localSheetId="1">'Productos'!\$1:\$1/);
 });
 
+test("indicador con «{tabla:Hoja}»: usa la tabla de esa hoja aunque no sea la primera; si no hay tabla, queda el valor", () => {
+  const files = unzip(buildXlsx({
+    meta: { title: "X", kpis: [
+      { label: "Unidades", formula: "SUBTOTAL(109,{tabla:Productos}[Unidades])", value: 7, type: "int" },
+      { label: "Sin tabla", formula: "SUM({tabla:Vacía}[A])", value: 3, type: "int" },
+    ] },
+    sheets: [{ name: "Antes", head: ["A"], rows: [[1]] }, { name: "Vacía", head: ["A"], rows: [] }, { name: "Productos", head: ["Nombre", "Unidades"], rows: [["OLLA", 7]] }],
+  }));
+  const sum = files.get("xl/worksheets/sheet1.xml")!;
+  assert.match(sum, /<f>SUBTOTAL\(109,T2_productos\[Unidades\]\)<\/f><v>7<\/v>/);
+  assert.doesNotMatch(sum, /tabla:/);
+  assert.match(sum, /<v>3<\/v>/);
+});
+
 test("hojas de datos sin título dejan el encabezado en la fila 1 (se pueden volver a importar)", () => {
   const files = unzip(buildXlsx([{ name: "Terceros", head: ["Documento", "Nombre"], rows: [["0123", "ANA"]] }]));
   assert.ok(!files.has("xl/worksheets/sheet2.xml"), "sin resumen si no se pide");

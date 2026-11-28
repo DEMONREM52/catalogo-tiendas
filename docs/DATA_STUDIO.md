@@ -26,7 +26,7 @@ Pedido «REMHUB DATA STUDIO PRO» (47 secciones, 27/11/2026): importar, exportar
 |---|---|---|
 | 1. Revisión | ✅ | Sección 1. |
 | 2-3. Motor profesional | ✅ | Ver §4. |
-| 4. Selector de columnas y plantillas | ⏳ | Asistente de exportación (columnas, orden, nombres, formato, tema) y plantillas guardadas. |
+| 4. Selector de columnas y plantillas | ✅ | Ver §4c. Falta: exportar «los seleccionados» desde las listas (hoy: filtrados o todos). |
 | 5-6. Importación, actualización masiva y simulación | 🟡 | **Productos hecho** (§22, ver §4b). Falta: llevar el mismo antes → después a terceros, proveedores y categorías en «Importar y exportar». |
 | 7. Integración en módulos | 🟡 | Hecho: todo lo que usa el motor (10 lugares) mejora solo; portada en «Importar y exportar». Falta: pasar los CSV a Excel donde convenga. |
 | 8. Imágenes, enlaces, QR | 🟡 | El motor ya pone fotos (sin deformar, la misma foto una sola vez) y enlaces. Falta llevarlo a las exportaciones de productos/catálogo. |
@@ -77,6 +77,20 @@ Productos → «📥 Importar Excel» (`src/app/dashboard/products/importar`), l
 **Verificado**: 24 pruebas de la base (`tests/sql/actualizar_productos_excel.test.mjs`), 11 de la lógica (`tests/data/product-*.test.ts`, con la vuelta exportar → leer → revisar). En **Microsoft Excel** (28/11/2026): se abrió `docs/ejemplos-excel/productos-para-actualizar-PRUEBA.xlsx`, Excel cambió el precio 3 de MV-759 (99.000 → 95.000) y borró una descripción, lo guardó, y el importador encontró exactamente esos 2 cambios (el de la descripción solo con «dejar vacío»), 0 unidades y el código `0012345678905` con sus ceros.
 
 Falta probar en la tienda real (después de correr la migración 20261353).
+
+## 4c. Asistente de exportación y plantillas (§4, §42; hecho)
+
+«Importar y exportar» → ⚙️ en cada tema (`src/app/dashboard/datos/ExportWizard.tsx`, se baja solo al abrirlo). Lógica pura en `src/lib/data/export-layout.ts`; productos en `src/lib/data/product-export.ts`; plantillas en `20261354_plantillas_exportacion.sql` (**sin correr**; sin ella el asistente funciona pero no guarda).
+
+- **Filtros** por tema (productos: categoría, estado, existencias, nombre o referencia) y fechas donde aplica.
+- **Columnas**: marcar, mover (▲ ▼), renombrar, «Todas», «Como sale» y vista previa de 5 filas. Las fórmulas por fila **siguen a sus columnas** al moverlas u ocultar otras (C2*D2 → K3*L3); si falta una de sus columnas, queda el valor. Un gráfico sin su columna se quita.
+- Una columna que la plantilla no conocía sale al final (nadie pierde datos sin verlo). Renombrar u ocultar el ID avisa que el archivo ya no se reimporta tal cual.
+- **Tema** de color y **portada** (resumen con indicadores). Los indicadores nombran su tabla por la hoja (`{tabla:Productos}`), así la fórmula sigue bien aunque la hoja cambie de lugar.
+- **Productos**: fotos dentro de la celda (miniatura reducida a ~160 px en JPEG, hasta 1.500; una foto que no carga queda vacía), valor del inventario y margen P3 con fórmula (si ve costos), alertas (sin unidades, margen < 15 %), hoja «Por categoría» con gráfico de barras y totales, enlace «Ver foto».
+- **Plantillas**: propias o compartidas con la tienda; solo las ve quien puede exportar; solo las cambia o borra quien las hizo (o el dueño, las compartidas); no guardan datos (máximo 20 kB).
+- La fila «Total» del pie se salta al volver a importar (en todos los importadores).
+
+**Verificado**: 17 pruebas de la base (`tests/sql/plantillas_exportacion.test.mjs`), 8 del diseño (`tests/data/export-layout.test.ts`). En **Microsoft Excel** (28/11/2026) con `docs/ejemplos-excel/productos-con-plantilla-PRUEBA.xlsx` (columnas ocultas, movidas y renombradas, tema verde): Excel calculó los indicadores con fórmula (208 unidades, 1 sin unidades, $5.556.000), las fórmulas movidas (`=K3*L3`, margen 47,5 %), 4 fotos y el gráfico; se cambió «Precio detal» 99.000 → 95.000 (el margen pasó solo a 45,3 %), se guardó y al volver a importarlo salió exactamente ese cambio (7 productos, la fila de totales no contó).
 
 ## 5. Límites reales
 
