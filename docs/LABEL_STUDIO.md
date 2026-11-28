@@ -73,7 +73,7 @@ Quién puede hacer qué:
 | 7. Integración | ✅ Ficha del producto, traslado, Lista general (con cantidades), buscador Ctrl+K y REM. **Ingreso de factura:** al registrar o actualizar sale «🏷️ Imprimir todas», y en el historial «🏷️ Etiquetas» imprime de una vez una por unidad (`?ingreso=<id>&imprimir=1`: se imprime solo cuando todo cargó y no hay errores). Pendiente: POS y catálogo. |
 | 8. Masivo, importación, historial | ✅ Hasta 5.000 etiquetas por trabajo (las iguales se dibujan una vez); historial con «Repetir». Pendiente: importar Excel o CSV para etiquetas libres. |
 | 9. Seguridad y pruebas | ✅ 18 pruebas del motor (los QR y CODE128 se leen de vuelta desde el SVG impreso) y 26 de la base (aislamiento, permisos, versiones, topes). |
-| 10. Pruebas físicas | ⏳ **Bloqueada hasta que la imprimas.** Ver abajo. |
+| 10. Pruebas físicas | ✅ Confirmada por el usuario el 28/11/2026 en la STARPOS iF4: imprime bien y el lector lee los códigos. |
 | QR dinámicos (enlace estable con destino editable y estadísticas) | ⏳ Pendiente. Necesita una tabla de enlaces y una ruta de redirección con límites contra abuso. |
 | Impresión ZPL directa o agente local | ⏳ Pendiente (ver Decisiones). |
 
@@ -87,4 +87,4 @@ Quién puede hacer qué:
 4. **Códigos.** Toca «Imprimir prueba de códigos»: salen W 0806 RYL018, SC11 W F, MALUMETA DE 6.5 PULGADAS RYL002, 12345678910, 0000123456 y un enlace. Pásales tu lector; cada uno debe leer exactamente ese texto.
 5. **Uso diario.** Elige productos y cantidades, la plantilla y «Imprimir».
 
-**La prueba física no se da por buena hasta que tú confirmes** que salió bien en papel y que el lector lee los códigos.
+**Prueba física confirmada (28/11/2026):** las etiquetas salieron bien en papel en la STARPOS iF4 y el lector las lee perfectamente.
