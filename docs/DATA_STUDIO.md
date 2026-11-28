@@ -32,7 +32,9 @@ Pedido «REMHUB DATA STUDIO PRO» (47 secciones, 27/11/2026): importar, exportar
 | 9b. Informe de ventas | ✅ | Libro con portada (indicadores con el periodo anterior), «Comparación» con cambio % por fórmula, hojas por fecha (gráfico de líneas con el periodo anterior), punto y producto (barras) y clientes. |
 | 8. Imágenes, enlaces, QR | 🟡 | El motor ya pone fotos (sin deformar, la misma foto una sola vez) y enlaces. Falta llevarlo a las exportaciones de productos/catálogo. |
 | 9. Resumen y gráficos | 🟡 | El motor ya hace la hoja «Resumen» con indicadores (fórmulas) y gráficos nativos (columnas, barras, líneas, torta). Falta en los informes. |
-| 10-12. Masivo, móvil, automático, pruebas finales | ⏳ | |
+| 10. Historial | ✅ | «🕘 Historial» en «Importar y exportar»: cada actualización masiva de productos (quién, cuándo, archivo, resultado, campos) y su antes → después en Excel. Lo demás, en Auditoría. |
+| 11. Rendimiento | ✅ | Medido (ver §6). |
+| 12. Automático, imágenes, móvil | ⏳ | Ver §6 «Pendiente». |
 
 ## 4. Motor de Excel (hecho y verificado)
 
@@ -92,6 +94,43 @@ Falta probar en la tienda real (después de correr la migración 20261353).
 - La fila «Total» del pie se salta al volver a importar (en todos los importadores).
 
 **Verificado**: 17 pruebas de la base (`tests/sql/plantillas_exportacion.test.mjs`), 8 del diseño (`tests/data/export-layout.test.ts`). En **Microsoft Excel** (28/11/2026) con `docs/ejemplos-excel/productos-con-plantilla-PRUEBA.xlsx` (columnas ocultas, movidas y renombradas, tema verde): Excel calculó los indicadores con fórmula (208 unidades, 1 sin unidades, $5.556.000), las fórmulas movidas (`=K3*L3`, margen 47,5 %), 4 fotos y el gráfico; se cambió «Precio detal» 99.000 → 95.000 (el margen pasó solo a 45,3 %), se guardó y al volver a importarlo salió exactamente ese cambio (7 productos, la fila de totales no contó).
+
+## 6. Informe (28/11/2026)
+
+### Entregado
+
+| Commit | Qué |
+|---|---|
+| e921ebd | Motor de Excel profesional (fases 1-3). |
+| b6ba202 | §22 actualizar productos con Excel: antes → después, campos elegidos, celda vacía, ID → referencia → código, base que no pisa cambios ajenos, auditoría (20261353). |
+| 13bfb21 | Asistente de exportación: filtros, columnas, fotos, tema, portada, plantillas (20261354); fila «Total» ignorada al reimportar. |
+| f336248 | Antes → después en terceros, proveedores y categorías; sin adivinar por nombre. |
+| 0fc4c7a | CSV → Excel en 9 pantallas + informe de ventas con gráficos; CSV restantes protegidos contra fórmulas. |
+| (este) | Historial de actualizaciones de productos. |
+
+Novedades 170-174. Pruebas: 427 de lógica (`npm test`), 24 + 17 de base nuevas (`npm run test:sql`).
+
+### Flujo §42 verificado de punta a punta
+
+Exportar productos filtrados → elegir columnas (ocultas, movidas, renombradas) → Excel con fotos, fórmulas, portada con indicadores y gráfico → editar el precio en **Microsoft Excel** → guardar → volver a importar → antes → después (exactamente el precio cambiado) → confirmar → la base aplica con llave y revisión de cambios ajenos (probado en PGlite) → auditoría y historial → volver a exportar con la misma plantilla. La parte de la base real (Supabase) se prueba en la tienda cuando corras 20261354.
+
+### Rendimiento (motor, Node 24)
+
+| Productos | Armar el Excel | Tamaño | Volver a leerlo |
+|---|---|---|---|
+| 1.000 | 0,09 s | 0,11 MB | 0,06 s |
+| 10.000 | 0,25 s | 0,95 MB | 0,30 s |
+| 50.000 | 1,12 s | 4,73 MB | 1,43 s |
+
+Lo que más tarda es traer los datos (de a 1.000 filas por consulta). Con fotos, cada foto se reduce a ~160 px (hasta 1.500 por archivo).
+
+### Pendiente (y por qué)
+
+- **Exportaciones programadas** (que lleguen solas por correo): necesitan un proceso en el servidor y un servicio de correo → **costo e infraestructura: requiere tu autorización**.
+- **Importar fotos en bloque** (subir muchas imágenes nombradas con la referencia o el código de barras): diseño listo, no hecho todavía.
+- **Exportar «los seleccionados»** desde la lista de productos (hoy: filtrados o todos).
+- **Resumen y gráficos** en inventario valorizado, auditoría de conteo, traslados por cajas y cuentas por pagar (ya usan el motor; falta su portada con indicadores).
+- **No verificado**: LibreOffice, Google Sheets y abrir en celular (no están en este equipo).
 
 ## 5. Límites reales
 

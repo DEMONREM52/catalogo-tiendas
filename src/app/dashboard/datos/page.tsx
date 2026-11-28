@@ -16,6 +16,7 @@ import { SkeletonDashboard } from "@/components/ui/Skeleton";
 
 // El asistente (filtros, columnas, plantillas) se baja solo al abrirlo.
 const ExportWizard = dynamic(() => import("./ExportWizard"), { ssr: false });
+const HistoryPanel = dynamic(() => import("./HistoryPanel"), { ssr: false });
 
 /**
  * Importar y exportar: todo lo de la tienda en Excel.
@@ -37,7 +38,7 @@ type Access = { storeId: string; slug: string; storeName: string; can: (p: strin
 export default function DataCenterPage() {
   const [access, setAccess] = useState<Access | null>(null);
   const [denied, setDenied] = useState(false);
-  const [tab, setTab] = useState<"export" | "import">("export");
+  const [tab, setTab] = useState<"export" | "import" | "history">("export");
 
   useEffect(() => {
     void (async () => {
@@ -58,13 +59,13 @@ export default function DataCenterPage() {
           Saca todo a Excel cuando quieras (tus datos siempre son tuyos) o sube de una vez tus productos, terceros, cartera, deudas con proveedores o un conteo de inventario.
         </p>
         <div className="mt-3 inline-flex rounded-full border p-1" style={{ borderColor: "var(--t-card-border)" }}>
-          {([["export", "⬇️ Exportar"], ["import", "⬆️ Importar"]] as const).map(([k, l]) => (
+          {([["export", "⬇️ Exportar"], ["import", "⬆️ Importar"], ["history", "🕘 Historial"]] as const).map(([k, l]) => (
             <button key={k} type="button" onClick={() => setTab(k)} className="rounded-full px-4 py-1.5 text-sm font-bold"
               style={tab === k ? { background: "var(--t-cta)", color: "#0b0b0b" } : undefined}>{l}</button>
           ))}
         </div>
       </section>
-      {tab === "export" ? <ExportPanel access={access} /> : <ImportPanel access={access} />}
+      {tab === "export" ? <ExportPanel access={access} /> : tab === "import" ? <ImportPanel access={access} /> : <HistoryPanel access={access} />}
     </main>
   );
 }

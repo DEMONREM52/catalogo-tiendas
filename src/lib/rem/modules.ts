@@ -405,7 +405,7 @@ export const MODULES: ModuleInfo[] = [
   {
     id: "data", name: "Importar y exportar", path: "/dashboard/datos",
     aliases: "importar exportar excel descargar subir datos", keys: "datos|importar|exportar|importar y exportar",
-    about: "Para descargar en Excel los datos de la tienda (productos, existencias, terceros, cartera, ventas, compras, traslados, gastos, caja y más) y para subir datos desde Excel. Con ⚙️ en cada tema eliges filtros, qué columnas salen, su orden y su nombre, el color, la portada y, en productos, las fotos; ese diseño se guarda como plantilla propia o compartida con la tienda. Cada descarga queda en la auditoría.",
+    about: "Para descargar en Excel los datos de la tienda (productos, existencias, terceros, cartera, ventas, compras, traslados, gastos, caja y más) y para subir datos desde Excel. Con ⚙️ en cada tema eliges filtros, qué columnas salen, su orden y su nombre, el color, la portada y, en productos, las fotos; ese diseño se guarda como plantilla propia o compartida con la tienda. Al importar con «Actualizar los que ya existen» muestra el antes y el después de cada campo. En «🕘 Historial» están las actualizaciones de productos por Excel, y de cada una se baja el antes y el después. Cada descarga queda en la auditoría.",
     howto: [{
       id: "data.export_custom", goal: "exportar a Excel con mis columnas", keywords: "personalizar exportacion columnas plantilla excel fotos filtros",
       steps: [

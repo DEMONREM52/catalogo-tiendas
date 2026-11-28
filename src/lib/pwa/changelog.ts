@@ -1798,6 +1798,16 @@ export const RELEASES: Release[] = [
       { icon: "🛡️", text: "Sin fórmulas escondidas" },
     ],
   },
+  {
+    id: 174, date: "2026-11-28", title: "🕘 Historial de cambios de productos por Excel",
+    summary: "En «Importar y exportar» → «🕘 Historial» ves cada vez que alguien actualizó productos con Excel: quién, cuándo, con qué archivo, cuántos cambiaron y qué campos. De cada una bajas en Excel el antes y el después, campo por campo, por si hay que revisar o deshacer algo.",
+    paths: ["/dashboard/datos"],
+    demo: [
+      { icon: "🕘", text: "Historial" },
+      { icon: "👤", text: "Quién y cuándo" },
+      { icon: "⬇️", text: "Antes y después en Excel" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
