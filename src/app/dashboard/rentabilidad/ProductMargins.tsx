@@ -5,6 +5,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { DateField } from "@/components/forms/Fields";
 import { cardStyle, type Point } from "./shared";
 import { ProductPhotoButton } from "@/app/dashboard/PhotoSearchControls";
+import { exportTable } from "@/lib/data/export-file";
 
 /**
  * Margen real por producto (20261225): lo que deja cada producto, no solo lo que se vende.
@@ -65,14 +66,14 @@ export function ProductMargins({ storeId, points }: { storeId: string; points: P
   const flagged = (data?.items ?? []).filter((i) => i.sells_but_low).length;
 
   function exportCsv() {
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const head = ["Producto", "Referencia", "Unidades", "Ventas", "Costo", "Ganancia", "Margen %"];
-    const lines = shown.map((i) => [i.name, i.sku, i.qty, i.revenue, i.cost, i.profit, i.margin ?? ""].map(esc).join(";"));
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([`﻿${[head.map(esc).join(";"), ...lines].join("\r\n")}`], { type: "text/csv;charset=utf-8" }));
-    a.download = `margen-por-producto-${range.from}-${range.to}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const head = ["Producto", "Referencia", "Unidades", "Ventas", "Costo", "Ganancia", "Margen"];
+    // El margen va como porcentaje de Excel (0,235 = 23,5 %) para poder ordenar y filtrar; menos de 15 % en amarillo.
+    const lines = shown.map((i) => [i.name, i.sku ?? "", i.qty, i.revenue, i.cost, i.profit, i.margin === null ? "" : i.margin / 100]);
+    void exportTable(`margen-por-producto-${range.from}-${range.to}`, {
+      title: "Margen por producto", head, rows: lines, filters: [["Desde", range.from.split("-").reverse().join("/")], ["Hasta", range.to.split("-").reverse().join("/")]],
+      columns: [undefined, { type: "code" }, { type: "int", total: "sum" }, { type: "money", total: "sum" }, { type: "money", total: "sum" }, { type: "money", total: "sum" },
+        { type: "percent", cond: [{ when: "lt", value: 0, tone: "bad" }, { when: "lt", value: 0.15, tone: "warn" }] }],
+    });
   }
 
   const chip = (on: boolean) => (on ? { background: "var(--t-accent)", color: "#fff", borderColor: "transparent" } : { borderColor: "var(--t-card-border)" });

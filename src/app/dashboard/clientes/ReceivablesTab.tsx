@@ -10,6 +10,7 @@ import { askPayment } from "./StatementDrawer";
 import { errorText, methodLabel, money, shortDate, waLink, type ThirdParty } from "./terceros";
 import { ExportGate } from "@/components/ExportGate";
 import { logExport } from "@/lib/permission-runtime";
+import { exportTable } from "@/lib/data/export-file";
 import { createPortal } from "react-dom";
 
 type Item = {
@@ -103,15 +104,16 @@ export function ReceivablesTab({
 
   function exportCsv() {
     logExport("cartera", items.length);
-    const rows = [
-      ["Cliente", "Documento cliente", "Documento", "Punto", "Emisión", "Vence", "Días de mora", "Total", "Saldo"],
-      ...items.map((i) => [i.customer, i.document ?? "", i.doc_number ?? "", i.point ?? "", i.issue_date, i.due_date, String(Math.max(i.late, 0)), String(i.total), String(i.balance)]),
-    ];
-    const csv = "﻿" + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: `cartera-${new Date().toISOString().slice(0, 10)}.csv` });
-    a.click();
-    URL.revokeObjectURL(url);
+    const head = ["Cliente", "Documento cliente", "Documento", "Punto", "Fecha de emisión", "Vence", "Días de mora", "Total", "Saldo"];
+    const rows = items.map((i) => [i.customer, i.document ?? "", i.doc_number ?? "", i.point ?? "", i.issue_date, i.due_date, Math.max(i.late, 0), Number(i.total), Number(i.balance)]);
+    void exportTable("cartera", {
+      title: "Cartera (lo que te deben)", head, rows,
+      kpis: [{ label: "Saldo por cobrar", value: rows.reduce((a, r) => a + Number(r[8] || 0), 0), type: "money", formula: "SUBTOTAL(109,{tabla:Cartera (lo que te deben)}[Saldo])" },
+        { label: "Vencido", value: rows.filter((r) => Number(r[6]) > 0).reduce((a, r) => a + Number(r[8] || 0), 0), type: "money", formula: 'SUMIF({tabla:Cartera (lo que te deben)}[Días de mora],">0",{tabla:Cartera (lo que te deben)}[Saldo])' },
+        { label: "Documentos", value: rows.length, type: "int" }],
+      columns: [undefined, { type: "code" }, { type: "code" }, undefined, { type: "date" }, { type: "date" },
+        { type: "int", total: undefined, cond: [{ when: "gt", value: 30, tone: "bad" }, { when: "gt", value: 0, tone: "warn" }] }, { type: "money", total: "sum" }, { type: "money", total: "sum" }],
+    });
   }
 
   if (error) {

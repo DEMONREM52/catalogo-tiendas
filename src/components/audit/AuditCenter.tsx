@@ -10,6 +10,7 @@ import { AuditEventCard } from "./AuditEventCard";
 import { MODULES, RESULT, actionLabel, diffRows, fmtValue, moduleInfo, useAuditAccess, type AuditEvent, type AuditFilters } from "./audit-labels";
 import { SkeletonDashboard } from "@/components/ui/Skeleton";
 import { ProductPhotoButton } from "@/app/dashboard/PhotoSearchControls";
+import { csvCell } from "@/lib/data/export-file";
 
 type Overview = {
   ok: boolean; scope: string; limited?: boolean; total?: number; critical?: number; security?: number;
@@ -84,7 +85,8 @@ export function AuditCenter({ storeId, points = [], initial = {} }: { storeId: s
     setBusy(null);
     const r = data as { ok: boolean; message?: string; items?: AuditEvent[]; truncated?: boolean } | null;
     if (e || !r?.ok) return void Swal.fire({ icon: "error", title: "No se pudo exportar", text: e?.message ?? r?.message, ...swal });
-    const cell = (v: unknown) => { const s = String(v ?? ""); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    // Protegida: un nombre o motivo que empiece con = + - @ no se vuelve fórmula al abrir el archivo en Excel.
+    const cell = csvCell;
     const header = ["Fecha (UTC)", "Usuario", "Rol", "Tipo de actor", "Tienda", "Punto", "Módulo", "Acción", "Resultado", "Severidad", "Registro", "Cambios", "Motivo", "IP", "Evento", "Operación", "Eslabón", "Hash"];
     const lines = (r.items ?? []).map((x) => [x.created_at, x.user_name ?? "Sistema", x.actor_role, x.actor_type, x.store_name ?? "", x.point_name ?? "", moduleInfo(x.module).label, actionLabel(x), x.result, x.severity, x.entity_id ?? "",
       diffRows(x).map((d) => `${d.label}: ${fmtValue(d.before)} → ${fmtValue(d.after)}`).join(" | "), x.reason ?? "", x.ip ?? "", x.id, x.correlation_id ?? "", x.chain_seq ?? "", x.hash ?? ""].map(cell).join(";"));

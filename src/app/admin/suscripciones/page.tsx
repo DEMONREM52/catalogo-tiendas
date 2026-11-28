@@ -6,6 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { DateField } from "@/components/forms/Fields";
 import { HELP_SCREENS } from "@/components/HelpButton";
 import { FiscalAdmin } from "./FiscalAdmin";
+import { downloadCsvSafe } from "@/lib/data/export-file";
 
 /**
  * Centro de suscripciones de RemHub (solo el administrador de la plataforma).
@@ -558,12 +559,9 @@ function Payments() {
   const total = useMemo(() => (data?.payments ?? []).filter((p) => p.status === "approved").reduce((a, p) => a + Number(p.amount), 0), [data]);
 
   function exportCsv() {
-    const rows = (data?.payments ?? []).map((p) => [p.created_at, p.reference, p.store ?? "", p.plan_id, p.period, p.amount, PAY[p.status] ?? p.status, p.provider_tx_id ?? "", p.environment]);
-    const csv = ["Fecha;Referencia;Tienda;Plan;Periodo;Valor;Estado;Transacción Wompi;Entorno", ...rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";"))].join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([`﻿${csv}`], { type: "text/csv;charset=utf-8" }));
-    a.download = "pagos-remhub.csv";
-    a.click();
+    const rows = (data?.payments ?? []).map((p) => [p.created_at, p.reference, p.store ?? "", p.plan_id, p.period, Number(p.amount), PAY[p.status] ?? p.status, p.provider_tx_id ?? "", p.environment]);
+    // CSV protegido: el nombre de una tienda que empiece con = + - @ no se vuelve fórmula en Excel.
+    downloadCsvSafe("pagos-remhub.csv", ["Fecha", "Referencia", "Tienda", "Plan", "Periodo", "Valor", "Estado", "Transacción Wompi", "Entorno"], rows);
   }
 
   return (

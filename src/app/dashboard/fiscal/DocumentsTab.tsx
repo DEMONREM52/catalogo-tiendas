@@ -9,6 +9,7 @@ import type { FiscalAccess, FiscalOverview } from "./useFiscal";
 import { Button, Card, EmptyState, EnvBadge, ErrorBox, Field, Skeleton, StatusBadge, fmtDateTime, fmtMoney, inputCls, inputStyle } from "./ui";
 import { DocumentDrawer } from "./DocumentDrawer";
 import { DateField } from "@/components/forms/Fields";
+import { csvCell } from "@/lib/data/export-file";
 
 export type DocFilters = { q: string; statuses: string[]; types: string[]; point_id: string; environment: string; from: string; to: string; errors_only: boolean };
 
@@ -18,11 +19,9 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toLocaleDateS
 export function toCsv(rows: Array<Record<string, unknown>>) {
   if (!rows.length) return "";
   const cols = Object.keys(rows[0]);
-  const esc = (v: unknown) => {
-    const s = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-    return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return "﻿" + [cols.join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
+  // Cada celda protegida: un texto que empieza con =, +, - o @ no se vuelve fórmula al abrirlo en Excel.
+  const esc = (v: unknown) => csvCell(v !== null && typeof v === "object" ? JSON.stringify(v) : v);
+  return "﻿" + [cols.map(esc).join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
 }
 
 export function downloadText(name: string, text: string, type = "text/csv;charset=utf-8") {

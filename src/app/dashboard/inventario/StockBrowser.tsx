@@ -10,6 +10,7 @@ import { logExport, useCan } from "@/lib/permission-runtime";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { searchDelay } from "@/lib/search-timing";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
+import { exportTable } from "@/lib/data/export-file";
 
 type Row = {
   id: string; name: string; sku: string | null; barcode: string | null; image_url: string | null; active: boolean;
@@ -118,15 +119,17 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
       if (!all) return;
       logExport("existencias", all.rows.length);
       const withCost = all.value !== null;
-      const header = ["Producto", "SKU", "Código de barras", "Categoría", ...active.map((w) => w.name), "Total", ...(withCost ? ["Costo", "Valor"] : [])];
+      const header = ["Producto", "Referencia", "Código de barras", "Categoría", ...active.map((w) => w.name), "Total unidades", ...(withCost ? ["Costo unitario", "Valor al costo"] : [])];
       const lines = all.rows.map((r) => [
-        r.name, r.sku ?? "", r.barcode ?? "", r.category ?? "", ...active.map((w) => String(r.levels?.[w.id] ?? 0)),
-        String(r.total), ...(withCost ? [String(r.cost_price ?? 0), String(Math.max(r.qty, 0) * Number(r.cost_price ?? 0))] : []),
+        r.name, r.sku ?? "", r.barcode ?? "", r.category ?? "", ...active.map((w) => Number(r.levels?.[w.id] ?? 0)),
+        Number(r.total), ...(withCost ? [Number(r.cost_price ?? 0), Math.max(r.qty, 0) * Number(r.cost_price ?? 0)] : []),
       ]);
-      const csv = "﻿" + [header, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
-      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      Object.assign(document.createElement("a"), { href: url, download: `existencias-${new Date().toISOString().slice(0, 10)}.csv` }).click();
-      URL.revokeObjectURL(url);
+      // Cada punto es una columna de unidades (con total al pie); el valor al costo suma y el costo unitario no.
+      await exportTable("existencias", {
+        title: "Existencias por punto", head: header, rows: lines,
+        columns: header.map((h, i) => (i >= 4 && i < 4 + active.length ? { type: "int" as const, total: "sum" as const, cond: [{ when: "lt" as const, value: 0, tone: "bad" as const }] }
+          : h === "Total unidades" ? { type: "int" as const, total: "sum" as const } : h === "Valor al costo" ? { type: "money" as const, total: "sum" as const } : undefined)),
+      });
     } catch (error) {
       void toast("No se pudo exportar", "error", errorMessage(error));
     }

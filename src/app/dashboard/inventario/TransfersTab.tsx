@@ -23,6 +23,7 @@ import { useFeature } from "@/lib/useFeature";
 import { searchDelay } from "@/lib/search-timing";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
 import { useTransferVoice, type TransferVoiceApi } from "./useTransferVoice";
+import { exportTable } from "@/lib/data/export-file";
 
 type PlanLine = { product_id: string; name: string; sku: string | null; available: number };
 type Matrix = Record<string, Record<string, number>>;
@@ -369,17 +370,17 @@ export function TransfersTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
   }, [rows]);
 
   function exportList() {
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const head = ["N.º", "Fecha", "Sale de", "Llega a", "Estado", "Productos", "Unidades", "No llegaron", "Envió", "Revisó", "Trasladó", "Recibió", "Fecha recibido"];
-    const lines = rows.map((r) => [r.number, ddmmyyyy(r.created_at.slice(0, 10)), names.get(r.from_warehouse_id), names.get(r.to_warehouse_id),
+    const lines = rows.map((r) => [r.number, ddmmyyyy(r.created_at.slice(0, 10)), names.get(r.from_warehouse_id) ?? "", names.get(r.to_warehouse_id) ?? "",
       r.status === "received" ? "Recibido" : r.status === "cancelled" ? "Anulado" : "En tránsito", r.erp_transfer_items.length,
       r.erp_transfer_items.reduce((a, i) => a + i.qty, 0), r.erp_transfer_items.reduce((a, i) => a + (i.received_qty !== null ? Math.max(0, i.qty - i.received_qty) : 0), 0),
-      r.created_by_name, r.checked_by_name, r.carrier_name, r.received_by_name, r.received_at ? ddmmyyyy(r.received_at.slice(0, 10)) : ""].map(esc).join(";"));
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([`\uFEFF${[head.map(esc).join(";"), ...lines].join("\r\n")}`], { type: "text/csv;charset=utf-8" }));
-    a.download = `traslados-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+      r.created_by_name ?? "", r.checked_by_name ?? "", r.carrier_name ?? "", r.received_by_name ?? "", r.received_at ? ddmmyyyy(r.received_at.slice(0, 10)) : ""]);
+    void exportTable("traslados", {
+      title: "Traslados", head, rows: lines,
+      columns: head.map((h) => (h === "N.º" ? { type: "code" as const } : h === "Productos" || h === "Unidades" ? { type: "int" as const, total: "sum" as const }
+        : h === "No llegaron" ? { type: "int" as const, total: "sum" as const, cond: [{ when: "gt" as const, value: 0, tone: "bad" as const }] }
+        : h === "Estado" ? { cond: [{ when: "eq" as const, value: "En tránsito", tone: "warn" as const }, { when: "eq" as const, value: "Anulado", tone: "muted" as const }] } : undefined)),
+    });
   }
   const quickRange = (k: "today" | "7" | "month" | "last") => {
     const t = new Date();

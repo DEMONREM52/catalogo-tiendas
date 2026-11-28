@@ -1,6 +1,7 @@
 "use client";
 
 import { Info } from "lucide-react";
+import { exportTable } from "@/lib/data/export-file";
 
 export type Point = { id: string; name: string };
 
@@ -39,18 +40,12 @@ export function rpcError(e: unknown) {
   return msg;
 }
 
-/** Descarga un CSV (con BOM para que Excel respete las tildes). */
+/**
+ * Descarga la tabla en Excel (Data Studio): tabla con filtros, plata como número, totales al pie y una portada con
+ * las notas (la primera es el título). Antes era CSV; el nombre de la función se deja para no tocar las pantallas.
+ */
 export function downloadCsv(name: string, header: string[], rows: Array<Array<string | number>>, notes: string[]) {
-  const esc = (v: string | number) => {
-    const s = String(v ?? "");
-    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const lines = [...notes.map((n) => esc(n)), "", header.map(esc).join(";"), ...rows.map((r) => r.map(esc).join(";"))];
-  const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  const [first = "", ...rest] = notes;
+  const title = first.replace(/^RemHub\s*·\s*/, "") || name.replace(/\.(csv|xlsx)$/i, "");
+  void exportTable(name, { title, head: header, rows, notes: rest.filter(Boolean).length ? rest.filter(Boolean) : [first].filter(Boolean) });
 }

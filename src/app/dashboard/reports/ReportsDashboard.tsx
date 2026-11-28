@@ -45,6 +45,7 @@ import {
 import { AnimatedNumber, AreaSpark, BarList, ColumnBars, Donut, Meter, MetricChart } from "./charts";
 import { ExportGate } from "@/components/ExportGate";
 import { logExport } from "@/lib/permission-runtime";
+import type { XBook } from "@/lib/data/xlsx";
 import { DateField } from "@/components/forms/Fields";
 
 type PointOption = { id: string; name: string; kind: string };
@@ -140,34 +141,47 @@ function Fold({ id, title, icon, color, summary, children }: { id: string; title
   );
 }
 
-function toCsv(report: ReportPayload) {
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines: string[] = [];
-  const add = (...cells: unknown[]) => lines.push(cells.map(esc).join(","));
-  add("Informe RemHub", new Date(report.meta.from).toLocaleDateString("es-CO"), new Date(report.meta.to).toLocaleDateString("es-CO"), report.meta.point?.name ?? "Todos los puntos");
-  add();
-  add("Resumen", "Este periodo", "Periodo anterior");
-  add("Ventas", report.kpis.sales, report.previous.sales);
-  if (!report.costs_hidden) {
-    add("Costo", report.kpis.cost, report.previous.cost);
-    add("Ganancia estimada", report.kpis.sales - report.kpis.cost, report.previous.sales - report.previous.cost);
-  }
-  add("Pedidos", report.kpis.orders, report.previous.orders);
-  add("Unidades", report.kpis.units, report.previous.units);
-  add();
-  add("Fecha", "Ventas", "Periodo anterior", "Pedidos");
-  for (const p of report.series) add(bucketLabel(p.t, report.meta.bucket), p.sales, p.prev, p.orders);
-  add();
+/**
+ * El informe en un libro de Excel (Data Studio §9): portada con los indicadores (este periodo y el anterior), la
+ * comparación con fórmula de cambio %, y una hoja por sección con su gráfico nativo. Los costos no salen si están ocultos.
+ */
+function reportBook(report: ReportPayload): XBook {
   const hide = Boolean(report.costs_hidden);
-  add("Punto", "Ventas", "Pedidos", "Unidades", ...(hide ? [] : ["Ganancia"]));
-  for (const p of report.by_point) add(p.name, p.sales, p.orders, p.units, ...(hide ? [] : [p.profit]));
-  add();
-  add("Producto", "Unidades", "Ventas", ...(hide ? [] : ["Ganancia"]));
-  for (const p of report.top_products) add(p.name, p.units, p.sales, ...(hide ? [] : [p.profit]));
-  add();
-  add("Cliente", "Pedidos", "Compras");
-  for (const c of report.top_customers) add(c.name, c.orders, c.sales);
-  return lines.join("\n");
+  const k = report.kpis, p = report.previous;
+  const word = BUCKET_WORD[report.meta.bucket] ?? "periodo";
+  const MONEY_SUM = { type: "money" as const, total: "sum" as const };
+  const cmp: Array<[string, number, number, "money" | "int"]> = [
+    ["Ventas", k.sales, p.sales, "money"],
+    ...(hide ? [] : [["Costo", k.cost, p.cost, "money"], ["Ganancia estimada", k.sales - k.cost, p.sales - p.cost, "money"]] as Array<[string, number, number, "money"]>),
+    ["Pedidos", k.orders, p.orders, "int"], ["Unidades", k.units, p.units, "int"],
+  ];
+  return {
+    meta: {
+      title: "Informe de ventas",
+      filters: [["Desde", new Date(report.meta.from).toLocaleDateString("es-CO")], ["Hasta", new Date(report.meta.to).toLocaleDateString("es-CO")], ["Punto", report.meta.point?.name ?? "Todos los puntos"]],
+      kpis: cmp.map(([label, now, before, type]) => ({ label, value: now, type, hint: `Periodo anterior: ${type === "money" ? `$ ${Math.round(before).toLocaleString("es-CO")}` : before.toLocaleString("es-CO")}` })),
+      notes: hide ? ["Los costos y la ganancia no salen: no tienes el permiso «Ver costos»."] : [],
+    },
+    sheets: [
+      { name: "Comparación", head: ["Indicador", "Este periodo", "Periodo anterior", "Cambio"], totals: false,
+        rows: cmp.map(([label, now, before], i) => [label, now, before, { f: `IF(C${i + 2}=0,"",(B${i + 2}-C${i + 2})/C${i + 2})`, v: before ? (now - before) / before : "" }]),
+        columns: [undefined, { type: "number", decimals: 0 }, { type: "number", decimals: 0 }, { type: "percent", cond: [{ when: "lt", value: 0, tone: "bad" }, { when: "gt", value: 0, tone: "good" }] }] },
+      { name: `Por ${word}`, head: [word[0].toUpperCase() + word.slice(1), "Ventas", "Periodo anterior", "Pedidos"], totals: true,
+        rows: report.series.map((s) => [bucketLabel(s.t, report.meta.bucket), s.sales, s.prev, s.orders]),
+        columns: [{ type: "text" }, MONEY_SUM, MONEY_SUM, { type: "int", total: "sum" }],
+        charts: report.series.length > 1 ? [{ kind: "line", title: `Ventas por ${word} (y el periodo anterior)`, catCol: 0, valCols: [1, 2], at: { col: 5, row: 0, cols: 10, rows: 18 } }] : [] },
+      { name: "Por punto", head: ["Punto", "Ventas", "Pedidos", "Unidades", ...(hide ? [] : ["Ganancia"])], totals: true,
+        rows: report.by_point.map((x) => [x.name, x.sales, x.orders, x.units, ...(hide ? [] : [x.profit])]),
+        columns: [undefined, MONEY_SUM, { type: "int", total: "sum" }, { type: "int", total: "sum" }, ...(hide ? [] : [MONEY_SUM])],
+        charts: report.by_point.length > 1 ? [{ kind: "bar", title: "Ventas por punto", catCol: 0, valCols: [1], at: { col: hide ? 5 : 6, row: 0, cols: 8, rows: 16 } }] : [] },
+      { name: "Productos", head: ["Producto", "Unidades", "Ventas", ...(hide ? [] : ["Ganancia"])], totals: true,
+        rows: report.top_products.map((x) => [x.name, x.units, x.sales, ...(hide ? [] : [x.profit])]),
+        columns: [undefined, { type: "int", total: "sum" }, MONEY_SUM, ...(hide ? [] : [MONEY_SUM])],
+        charts: report.top_products.length > 1 ? [{ kind: "bar", title: "Lo más vendido", catCol: 0, valCols: [2], maxRows: 10, at: { col: hide ? 4 : 5, row: 0, cols: 8, rows: 18 } }] : [] },
+      { name: "Clientes", head: ["Cliente", "Pedidos", "Compras"], totals: true,
+        rows: report.top_customers.map((c) => [c.name, c.orders, c.sales]), columns: [undefined, { type: "int", total: "sum" }, MONEY_SUM] },
+    ],
+  };
 }
 
 const BUCKET_WORD: Record<string, string> = { hour: "hora", day: "día", week: "semana", month: "mes" };
@@ -271,13 +285,9 @@ export default function ReportsDashboard({ storeId, points }: { storeId: string;
   function downloadCsv() {
     if (!report) return;
     logExport("informe_ventas", 1, { from: range.from.toISOString().slice(0, 10) });
-    const blob = new Blob([`﻿${toCsv(report)}`], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `informe-${range.from.toISOString().slice(0, 10)}-a-${new Date(range.to.getTime() - 1).toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const name = `informe-${range.from.toISOString().slice(0, 10)}-a-${new Date(range.to.getTime() - 1).toISOString().slice(0, 10)}.xlsx`;
+    // El motor de Excel se baja solo al descargar.
+    void import("@/lib/data/xlsx").then(({ downloadXlsx }) => downloadXlsx(name, reportBook(report)));
   }
 
   const costsHidden = Boolean(report?.costs_hidden);

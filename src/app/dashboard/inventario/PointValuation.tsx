@@ -7,6 +7,7 @@ import { SectionTabs, type SectionTab } from "@/components/ui/SectionTabs";
 import { Btn, errorMessage, money, toast } from "./shared";
 import type { PdfCharge, PdfMove } from "./valuationPdf";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
+import { exportTable } from "@/lib/data/export-file";
 
 /**
  * Liquidación de un punto: la mercancía que tiene hoy valorizada a costo real, a precio de bodega (lo que debe por ella)
@@ -143,20 +144,17 @@ export function PointValuationModal({ storeId, pointId, pointName, onClose }: { 
   /** Excel con las 5 listas (una columna de venta y ganancia por lista). */
   function exportCsv() {
     if (!data) return;
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const byId = (lv: number) => new Map((all[lv]?.lines ?? []).map((l) => [l.id, l]));
     const maps = LEVELS.map(byId);
     const head = ["Producto", "Código", "Unidades", ...(costs ? ["Costo unit.", "Costo total"] : []), "Precio bodega unit.", "Total bodega",
       ...LEVELS.flatMap((lv) => [`Venta P${lv}`, `Gana el punto P${lv}`]), `Motivo de pérdida (P${level})`];
     const rows = allLines.map((l) => [l.name, l.sku, l.qty, ...(costs ? [l.cost, n(l.cost) * l.qty] : []), l.internal, l.internal * l.qty,
       ...maps.flatMap((m): Array<string | number> => { const x = m.get(l.id); return x ? [x.sale, (x.sale - x.internal) * x.qty] : ["", ""]; }),
-      why(l, costs) === "below_cost" ? "Precio de lista menor que el costo" : why(l, costs) === "bodega" ? "Precio de lista menor que el de bodega" : ""].map(esc).join(";"));
-    const blob = new Blob([`﻿${[head.map(esc).join(";"), ...rows].join("\r\n")}`], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `liquidacion-${pointName.replace(/\s+/g, "-").toLowerCase()}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+      why(l, costs) === "below_cost" ? "Precio de lista menor que el costo" : why(l, costs) === "bodega" ? "Precio de lista menor que el de bodega" : ""]);
+    void exportTable(`liquidacion-${pointName.replace(/\s+/g, "-").toLowerCase()}`, {
+      title: `Mercancía y ganancia · ${pointName}`, head, rows, filters: [["Punto", pointName], ["Lista de la columna «Motivo»", `P${level}`]],
+      columns: head.map((h) => (h.startsWith("Motivo") ? { cond: [{ when: "contains" as const, value: "menor", tone: "bad" as const }] } : h.startsWith("Gana el punto") ? { cond: [{ when: "lt" as const, value: 0, tone: "bad" as const }] } : undefined)),
+    });
   }
 
   /** Informe para imprimir o guardar en PDF. */

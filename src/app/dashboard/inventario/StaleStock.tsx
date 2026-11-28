@@ -5,6 +5,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { Thumb } from "./LineEditor";
 import { Btn, Empty, Panel, inputClass, inputStyle, money, type ErpCtx, type Warehouse } from "./shared";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
+import { exportTable } from "@/lib/data/export-file";
 
 /**
  * Productos quietos (20261225): con unidades y sin ventas en 60/90/180 días, con la plata parada.
@@ -41,14 +42,12 @@ export function StaleStockTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: Wa
   }, [data, q]);
 
   function exportCsv() {
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const head = ["Producto", "Referencia", "Punto", "Unidades", "Última venta", "Días sin vender", ...(data?.can_cost ? ["Valor al costo"] : []), "Valor a precio detal"];
-    const lines = shown.map((r) => [r.name, r.sku, r.point, r.qty, r.last_sale ? new Date(r.last_sale).toLocaleDateString("es-CO") : "Nunca", r.days ?? "", ...(data?.can_cost ? [r.value] : []), r.retail].map(esc).join(";"));
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([`﻿${[head.map(esc).join(";"), ...lines].join("\r\n")}`], { type: "text/csv;charset=utf-8" }));
-    a.download = `productos-quietos-${days}d.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const lines = shown.map((r) => [r.name, r.sku ?? "", r.point, r.qty, r.last_sale ? new Date(r.last_sale) : "Nunca", r.days ?? "", ...(data?.can_cost ? [r.value] : []), r.retail]);
+    void exportTable(`productos-quietos-${days}d`, {
+      title: "Productos quietos", head, rows: lines, filters: [["Sin vender hace", `${days} días o más`]],
+      columns: head.map((h) => (h === "Días sin vender" ? { type: "int" as const, cond: [{ when: "gte" as const, value: 90, tone: "bad" as const }] } : h === "Última venta" ? { type: "date" as const } : undefined)),
+    });
   }
 
   const active = warehouses.filter((w) => w.active && (!ctx.pointId || w.id === ctx.pointId));

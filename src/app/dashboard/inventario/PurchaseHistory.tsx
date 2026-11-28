@@ -9,6 +9,7 @@ import { Btn, Empty, Panel, StatusPill, dateTime, inputClass, inputStyle, money,
 import { emptyFilters, filtersActive, quickRange, type PurchaseFilters, type PurchaseRow, type usePurchaseSearch } from "./purchase-search";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
+import { exportTable } from "@/lib/data/export-file";
 
 type Search = ReturnType<typeof usePurchaseSearch>;
 type Item = { product_id: string; qty: number; unit_cost: number; line_total: number | null; products: { name: string; sku: string | null } | null };
@@ -51,19 +52,14 @@ export function PurchaseHistory({
   }
 
   function exportCsv() {
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const head = ["N.º", "Factura", "Fecha", "Proveedor", "Revisó", "Recibió", "Pago", "Vence", "Total", "Estado"];
     const lines = rows.map((r) => [
-      r.number, r.invoice_ref, ddmmyyyy(r.invoice_date ?? r.created_at.slice(0, 10)), supplierNames.get(r.supplier_id), r.checked_by_name,
+      r.number, r.invoice_ref, ddmmyyyy(r.invoice_date ?? r.created_at.slice(0, 10)), supplierNames.get(r.supplier_id) ?? "", r.checked_by_name,
       r.received_by_name ?? r.created_by_name, r.payment_type === "credit" ? "Crédito" : "Contado", r.due_date ? ddmmyyyy(r.due_date) : "",
       Math.round(Number(r.total || 0)), r.status === "cancelled" ? "Anulada" : "Recibida",
-    ].map(esc).join(";"));
-    const blob = new Blob([`﻿${[head.map(esc).join(";"), ...lines].join("\r\n")}`], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `ingresos-${todayIso()}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    ]);
+    // Las anuladas no suman: el total al pie es de lo recibido (con el filtro de Excel también).
+    void exportTable("ingresos", { title: "Ingresos de factura", head, rows: lines, columns: [{ type: "code" }, { type: "code" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { cond: [{ when: "eq", value: "Anulada", tone: "muted" }] }] });
   }
 
   const range = (kind: Parameters<typeof quickRange>[0]) => setFilters((cur: PurchaseFilters) => ({ ...cur, ...quickRange(kind) }));

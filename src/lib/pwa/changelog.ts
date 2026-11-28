@@ -1787,6 +1787,17 @@ export const RELEASES: Release[] = [
       { icon: "✅", text: "Guardas solo lo que cambia" },
     ],
   },
+  {
+    id: 173, date: "2026-11-28", title: "📊 Más descargas en Excel profesional (y CSV más seguros)",
+    summary: "Existencias, traslados, ingresos de factura, productos quietos, mercancía del punto, margen por producto, los informes de rentabilidad y la cartera ahora bajan en Excel: tabla con filtros, plata que se puede sumar, totales al pie, fechas reales y alertas de color (mora, faltantes, margen bajo). El informe de ventas sale como un libro con portada, comparación con el periodo anterior y gráficos por fecha, punto y producto. Los CSV que quedan (facturación electrónica, auditoría) ya no dejan que un nombre que empiece con «=» se vuelva una fórmula al abrirlo.",
+    paths: ["/dashboard/inventario", "/dashboard/rentabilidad", "/dashboard/clientes", "/dashboard/reports", "/dashboard/fiscal", "/dashboard/auditoria"],
+    demo: [
+      { icon: "⬇️", text: "Descargas existencias" },
+      { icon: "📊", text: "Tabla con totales" },
+      { icon: "📈", text: "Informe con gráficos" },
+      { icon: "🛡️", text: "Sin fórmulas escondidas" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
