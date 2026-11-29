@@ -30,7 +30,8 @@ export function CodeToggle({ className = "", compact = false, onChange }: { clas
         {on ? <Check size={10} strokeWidth={3.5} color="var(--t-bg-base)" /> : null}
       </span>
       <Hash size={13} aria-hidden />
-      Código
+      {/* En el celular solo ☑ #: la palabra le quitaba el espacio a la barra de búsqueda. */}
+      <span className="hidden sm:inline">Código</span>
     </button>
   );
 }

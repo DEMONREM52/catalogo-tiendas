@@ -1011,8 +1011,9 @@ export default function ProductsListPage() {
                 </div>
               </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_190px] md:mt-3">
-              <div className="flex gap-2">
-                <div className="relative min-w-0 flex-1">
+              {/* En el celular la barra va sola en su renglón y los botones debajo (antes quedaba sin espacio). */}
+              <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+                <div className="relative min-w-0 flex-1 basis-full sm:basis-0">
                   <input
                     className={clsInput()}
                     placeholder='Nombre o código: "zapatera", "belleza secador", "125"'

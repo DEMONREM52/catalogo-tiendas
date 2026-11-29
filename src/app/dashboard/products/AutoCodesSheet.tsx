@@ -57,19 +57,22 @@ export function AutoCodesSheet({ storeId, onClose, onChanged }: { storeId: strin
   const sig = JSON.stringify([enabled, prefix, changedCats]);
   const preview = previewed && previewed.sig === sig ? previewed.data : null;
 
-  async function runPreview() {
+  async function runPreview(): Promise<CodesPreview | null> {
     setBusy("preview");
     setError(null);
     try {
       const r = await codesSetup(storeId, { enabled, prefix, categories: changedCats, apply: false });
-      if (!r.ok) { setError(r.message ?? "No se pudo revisar."); return; }
+      if (!r.ok) { setError(r.message ?? "No se pudo revisar."); return null; }
       setPreviewed({ sig, data: r });
+      return r;
     } finally {
       setBusy(null);
     }
   }
 
   async function apply() {
+    // «Aplicar» sin haber mirado antes: primero revisa (la confirmación muestra cuántos cambian).
+    const preview = (previewed && previewed.sig === sig ? previewed.data : null) ?? (await runPreview());
     if (!preview?.ok) return;
     const text = enabled
       ? `<p style="font-size:14px">${preview.change ?? 0} producto${preview.change === 1 ? "" : "s"} toman su código automático.`
@@ -101,13 +104,13 @@ export function AutoCodesSheet({ storeId, onClose, onChanged }: { storeId: strin
       subtitle="El código de cada producto lo arma el sistema: PREFIJO + su N.º interno (fijo, nunca cambia). Nadie lo edita; quien quiera otro código lo pone en «Código de barras»."
       footer={<>
         <span className="flex-1 text-xs" style={{ color: "var(--t-muted)" }}>
-          {busy === "apply" ? "Guardando… no cierres esta ventana." : preview ? "Revisa la lista y aplica." : "Primero mira qué cambia."}
+          {busy === "apply" ? "Guardando… no cierres esta ventana." : preview ? "Revisa la lista y aplica." : badPrefix ? "El prefijo lleva solo letras, de 1 a 5." : "Antes de guardar te muestra cuántos productos cambian."}
         </span>
         <button type="button" disabled={!loaded || !!busy || badPrefix} onClick={() => void runPreview()}
           className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold disabled:opacity-40" style={{ borderColor: "var(--t-card-border)" }}>
           {busy === "preview" ? <Loader2 size={15} className="animate-spin" /> : null} Ver qué cambia
         </button>
-        <button type="button" disabled={!preview?.ok || !!busy} onClick={() => void apply()}
+        <button type="button" disabled={!loaded || !!busy || badPrefix} onClick={() => void apply()}
           className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-white shadow-lg disabled:opacity-40" style={{ background: "var(--t-cta, var(--t-accent))" }}>
           {busy === "apply" ? <Loader2 size={15} className="animate-spin" /> : null} {enabled ? "Aplicar" : "Apagar"}
         </button>
