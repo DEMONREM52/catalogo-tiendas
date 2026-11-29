@@ -13,6 +13,8 @@ import { searchDelay, useSearchValue } from "@/lib/search-timing";
 import { usePickKeys } from "@/lib/search-keys";
 import { SearchTimer } from "@/components/ui/SearchTimer";
 import { ThumbImg } from "@/components/ui/ThumbImg";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
 
 export type FinderHit = {
   id: string;
@@ -32,6 +34,8 @@ export type FinderHit = {
 export type FinderSource = {
   /** Búsqueda por nombre, código, código de barras o descripción. */
   searchText: (q: string) => Promise<FinderHit[]>;
+  /** Muestra la casilla «Código» (búsqueda exacta); searchText la lee con codeSearchOn(). */
+  supportsCode?: boolean;
   /** Búsqueda por foto: huella de la foto + palabras leídas en ella. indexed = productos con fotos analizadas. */
   searchPhoto?: (embedding: number[], terms: string[]) => Promise<{ items: FinderHit[]; indexed: number }>;
 };
@@ -159,7 +163,8 @@ function FinderSheet({ onClose, source, onPick, title = "Buscar producto", subti
 
   useEffect(() => onEmbedProgress((p) => setProgress(p)), []);
 
-  // Búsqueda por texto con una pausa corta.
+  // Búsqueda por texto con una pausa corta (se repite al cambiar la casilla «Código»).
+  const [codeOnly] = useCodeSearch();
   useEffect(() => {
     const term = q.trim();
     const id = ++reqId.current;
@@ -179,7 +184,7 @@ function FinderSheet({ onClose, source, onPick, title = "Buscar producto", subti
       }
     }, searchDelay(term));
     return () => window.clearTimeout(t);
-  }, [q, source]);
+  }, [q, source, codeOnly]);
 
   useEffect(() => {
     writeSaved(storageKey, { mode, q, photoHits, terms, photoUrl: photoUrl?.startsWith("data:") ? photoUrl : null });
@@ -406,7 +411,8 @@ function FinderSheet({ onClose, source, onPick, title = "Buscar producto", subti
           {mode === "text" ? (
             <>
               <div className="sticky top-0 z-10 pb-3" style={{ background: "var(--t-bg-base)" }}>
-                <div className="relative">
+                <div className="flex items-center gap-2">
+                <div className="relative min-w-0 flex-1">
                   <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 opacity-60" />
                   <input
                     ref={inputRef}
@@ -422,6 +428,8 @@ function FinderSheet({ onClose, source, onPick, title = "Buscar producto", subti
                   />
                   {textLoading ? <Loader2 size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin opacity-60" /> : null}
                   <SearchTimer pending={typing.pending} delay={typing.delay} term={q} />
+                </div>
+                {source.supportsCode ? <CodeToggle onChange={() => inputRef.current?.focus()} /> : null}
                 </div>
               </div>
               {textHits === null ? (

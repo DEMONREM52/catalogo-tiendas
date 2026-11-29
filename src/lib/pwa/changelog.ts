@@ -1818,6 +1818,16 @@ export const RELEASES: Release[] = [
       { icon: "📦", text: "GS1-128 con lote y vence" },
     ],
   },
+  {
+    id: 176, date: "2026-11-29", title: "🔢 Códigos automáticos y búsqueda exacta por código",
+    summary: "En Productos → «🔢 Códigos» el código de cada producto puede armarse solo: PREFIJO + su N.º interno (ej. RV1359), con prefijo de la tienda, por categoría o propio. Nadie lo edita; otro código va en «Código de barras». Y en los buscadores (POS, Productos, Inventario, Pedidos, Lista general, Etiquetas) la casilla «# Código» busca SOLO el código exacto: 1598 ya no trae 15980.",
+    paths: ["/dashboard/products", "/dashboard/pos", "/dashboard/inventario", "/dashboard/lista-productos", "/dashboard/etiquetas", "/dashboard/pedidos"],
+    demo: [
+      { icon: "🔢", text: "RV + N.º interno" },
+      { icon: "#️⃣", text: "Casilla «Código» exacta" },
+      { icon: "🏷️", text: "Las etiquetas viejas se siguen encontrando" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

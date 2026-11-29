@@ -19,6 +19,7 @@ import { productHitFromPhoto } from "../../inventario/LineEditor";
 import { useListVoice, type ListVoiceAdapter } from "@/lib/voice/useListVoice";
 import { RemCallButton } from "@/components/rem/RemCallButton";
 import { matchPlace } from "@/lib/voice/spanish";
+import { CodeToggle } from "@/components/products/CodeToggle";
 
 export type PointOption = { id: string; name: string; kind: string; is_default?: boolean };
 // levels (opcional): existencias por punto; las líneas que traen esto (p. ej. desde la lista general) se conservan al cambiar de punto.
@@ -339,7 +340,7 @@ export function NewStockRequest({
                   <Search size={15} className="pointer-events-none absolute left-3.5 top-3.5 opacity-60" />
                   <input
                     className={field}
-                    style={{ ...fieldStyle, paddingLeft: "2.4rem", paddingRight: "6.2rem" }}
+                    style={{ ...fieldStyle, paddingLeft: "2.4rem", paddingRight: "11.4rem" }}
                     placeholder={`Buscar producto para pedir a ${toName}…  (F2)`}
                     data-product-search
                     value={q}
@@ -350,6 +351,9 @@ export function NewStockRequest({
                     enterKeyHint="search"
                     autoComplete="off"
                   />
+                  <span className="absolute right-[5.75rem] top-1.5">
+                    <CodeToggle compact className="mt-0.5" onChange={() => setFocus(true)} />
+                  </span>
                   <span className="absolute right-12 top-1.5">
                     <ScanButton className="h-9 border-0" onCode={(c) => { setQ(c); keys.reset(); setFocus(true); }} />
                   </span>

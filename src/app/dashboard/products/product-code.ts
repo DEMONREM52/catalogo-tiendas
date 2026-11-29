@@ -3,9 +3,16 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 /** Código del producto como se guarda (una sola regla para crear, editar e importar). */
 export { cleanProductCode } from "@/lib/data/product-import";
 
-/** Código, código de barras y número interno de un producto (sin fallar si falta la migración). */
-export async function loadProductCodes(productId: string): Promise<{ sku: string | null; barcode: string | null; product_no: number | null }> {
+export type ProductCodes = { sku: string | null; barcode: string | null; product_no: number | null; code_prefix?: string | null; legacy_codes?: string[] | null };
+
+/** Código, código de barras, número interno, prefijo propio y códigos anteriores (sin fallar si falta una migración). */
+export async function loadProductCodes(productId: string): Promise<ProductCodes> {
   const sb = supabaseBrowser();
+  const withAuto = await sb.from("products").select("sku,barcode,product_no,code_prefix,legacy_codes").eq("id", productId).maybeSingle();
+  if (!withAuto.error) {
+    const row = withAuto.data as ProductCodes | null;
+    return { sku: row?.sku ?? null, barcode: row?.barcode ?? null, product_no: row?.product_no ?? null, code_prefix: row?.code_prefix ?? null, legacy_codes: row?.legacy_codes ?? null };
+  }
   const full = await sb.from("products").select("sku,barcode,product_no").eq("id", productId).maybeSingle();
   if (!full.error) {
     const row = full.data as { sku: string | null; barcode: string | null; product_no: number | null } | null;

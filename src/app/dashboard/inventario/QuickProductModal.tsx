@@ -9,6 +9,7 @@ import { requestImageIndex } from "@/lib/image-search/indexer";
 import { EMPTY_PRODUCT_DETAILS } from "@/lib/product-details";
 import { MoneyInput } from "../MoneyInput";
 import { checkProductCode, cleanProductCode } from "../products/product-code";
+import { useAutoCodes } from "@/lib/products/auto-codes";
 import Swal from "@/lib/swal";
 import { errorMessage, inputClass, inputStyle, money, toast, type ProductHit } from "./shared";
 import type { Line } from "./LineEditor";
@@ -33,6 +34,7 @@ export function QuickProductModal({ storeId, initialName, withMarkup, onClose, o
   onClose: () => void;
   onCreated: (hit: ProductHit, extra: Extra) => void;
 }) {
+  const autoCodes = useAutoCodes(storeId);
   const [name, setName] = useState(initialName.toUpperCase());
   const [sku, setSku] = useState("");
   const [barcode, setBarcode] = useState("");
@@ -146,7 +148,8 @@ export function QuickProductModal({ storeId, initialName, withMarkup, onClose, o
     setBusy(true);
     try {
       const sb = supabaseBrowser();
-      const code = cleanProductCode(sku);
+      // Con códigos automáticos el código lo pone la base (lo escrito iría al código de barras).
+      const code = autoCodes?.enabled ? null : cleanProductCode(sku);
       await checkProductCode(storeId, code);
       const m = withMarkup && pct !== null && Number.isFinite(pct) ? Math.min(1000, Math.max(0, pct)) : null;
       const base = {
@@ -255,7 +258,11 @@ export function QuickProductModal({ storeId, initialName, withMarkup, onClose, o
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <span className={label} style={{ color: "var(--t-muted)" }}>Código (SKU)</span>
+              {autoCodes?.enabled ? (
+                <input className={`${inputClass} font-mono`} style={{ ...inputStyle, opacity: 0.7 }} value={`${autoCodes.prefix ?? ""}… automático`} readOnly title="Lo arma el sistema: prefijo + N.º interno" />
+              ) : (
               <input className={`${inputClass} uppercase`} style={inputStyle} value={sku} onChange={(e) => setSku(e.target.value)} placeholder="Vacío = número interno" />
+              )}
             </div>
             <div>
               <span className={label} style={{ color: "var(--t-muted)" }}>Código de barras</span>

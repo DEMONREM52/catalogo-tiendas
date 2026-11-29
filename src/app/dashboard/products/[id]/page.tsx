@@ -23,6 +23,7 @@ import {
 import { CategoryPicker, loadProductCategoryIds, saveProductCategoryIds } from "../CategoryPicker";
 import { requestImageIndex } from "@/lib/image-search/indexer";
 import { checkProductCode, cleanProductCode, loadProductCodes } from "../product-code";
+import { cleanPrefix, useAutoCodes } from "@/lib/products/auto-codes";
 import { fetchProductCosts } from "@/lib/profit/costs";
 import { PricingPanel, type Markups } from "../PricingPanel";
 import { useCan } from "@/lib/permission-runtime";
@@ -63,6 +64,9 @@ type Product = {
   sku?: string | null;
   barcode?: string | null;
   product_no?: number | null;
+  // Códigos automáticos (20261355): prefijo propio y códigos que tuvo antes.
+  code_prefix?: string | null;
+  legacy_codes?: string[] | null;
 };
 
 
@@ -107,6 +111,7 @@ export default function EditProductPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [product, setProduct] = useState<Product | null>(null);
   const [draft, setDraft] = useState<Product | null>(null);
+  const autoCodes = useAutoCodes(storeId);
   // Todas las categorías del producto (la primera es la principal).
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [savedCategoryIds, setSavedCategoryIds] = useState<string[]>([]);
@@ -282,9 +287,15 @@ export default function EditProductPage() {
         sku: cleanProductCode(draft.sku),
         barcode: (draft.barcode ?? "").trim() || null,
       };
-      await checkProductCode(storeId, payload.sku, draft.id);
+      // Códigos automáticos: el código lo arma la base (no se manda); solo el prefijo propio.
+      const auto = Boolean(autoCodes?.enabled);
+      const toSave: Record<string, unknown> = auto
+        ? { ...payload, sku: undefined, code_prefix: draft.code_prefix ? cleanPrefix(draft.code_prefix) || null : null }
+        : payload;
+      if (auto) delete toSave.sku;
+      else await checkProductCode(storeId, payload.sku, draft.id);
 
-      const { error } = await sb.from("products").update(payload).eq("id", draft.id).eq("store_id", storeId);
+      const { error } = await sb.from("products").update(toSave).eq("id", draft.id).eq("store_id", storeId);
       if (error) throw error;
       // Si se borró el código, la base le vuelve a poner su número interno.
       const codes = await loadProductCodes(draft.id);
@@ -409,10 +420,21 @@ export default function EditProductPage() {
                 <RichTextEditor value={d.description ?? ""} onChange={(v) => setDraft({ ...d, description: v })} placeholder="Ej: Resistente al agua, batería de 7 días y más de 100 modos deportivos." minHeight={90} />
               </Field>
             <div className="grid gap-4 sm:grid-cols-2">
+              {autoCodes?.enabled ? (
+                <Field label="Código del producto" icon="🔖" help={<>Automático: prefijo + N.º interno <b>#{d.product_no}</b>. No se edita; para otro código usa «Código de barras».{d.legacy_codes?.length ? <> Antes: <b className="font-mono">{d.legacy_codes.join(", ")}</b> (se siguen encontrando).</> : null}</>}>
+                  <div className="flex gap-2">
+                    <input className={`${inputCls} min-w-0 flex-1 font-mono font-bold`} style={{ ...inputStyle, opacity: 0.85 }} value={d.sku ?? ""} readOnly aria-readonly title="Lo arma el sistema" />
+                    <input className={`${inputCls} w-28 uppercase`} style={inputStyle} value={d.code_prefix ?? ""} maxLength={5} placeholder={autoCodes.prefix ?? "Prefijo"}
+                      title="Prefijo propio de este producto (solo letras, 1 a 5). Vacío: el de su categoría o el de la tienda."
+                      aria-label="Prefijo propio" onChange={(e) => setDraft({ ...d, code_prefix: cleanPrefix(e.target.value) })} />
+                  </div>
+                </Field>
+              ) : (
               <Field label="Código del producto" icon="🔖" help={<>{d.product_no ? <>N.º interno <b>#{d.product_no}</b> (no cambia). </> : null}Si lo dejas vacío se usa el número interno.</>}>
                 <input className={`${inputCls} uppercase`} style={inputStyle} value={d.sku ?? ""} maxLength={40} placeholder={d.product_no ? String(d.product_no) : "Ej: OLL-01"}
                   onChange={(e) => { const el = e.target; const at = el.selectionStart; setDraft({ ...d, sku: el.value.toUpperCase() }); requestAnimationFrame(() => { try { el.setSelectionRange(at, at); } catch {} }); }} />
               </Field>
+              )}
               <Field label="Código de barras" icon="📊" help="El que trae el empaque. Escanéalo o escríbelo.">
                 <input className={inputCls} style={inputStyle} value={d.barcode ?? ""} maxLength={60} inputMode="numeric" placeholder="Opcional" onChange={(e) => setDraft({ ...d, barcode: e.target.value })} />
               </Field>

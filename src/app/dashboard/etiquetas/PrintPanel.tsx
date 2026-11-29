@@ -16,6 +16,8 @@ import { storeShareUrl } from "@/lib/share/store-host";
 import { useSearchValue } from "@/lib/search-timing";
 import { usePickKeys } from "@/lib/search-keys";
 import { ScanButton } from "@/components/scan/ScanButton";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
 import type { DashboardStore } from "@/lib/store-utils";
 import { Thumb } from "../inventario/LineEditor";
 import { useErpFinderSource } from "../useErpFinder";
@@ -187,13 +189,14 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
   const [hits, setHits] = useState<Array<{ id: string; name: string; code: string | null; image_url: string | null }>>([]);
   const [searching, setSearching] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const [codeOnly] = useCodeSearch();
   useEffect(() => {
     let alive = true;
-    if (term.trim().length < 2) { const t = window.setTimeout(() => setHits([]), 0); return () => { alive = false; window.clearTimeout(t); }; }
+    if (term.trim().length < (codeOnly ? 1 : 2)) { const t = window.setTimeout(() => setHits([]), 0); return () => { alive = false; window.clearTimeout(t); }; }
     const t = window.setTimeout(() => setSearching(true), 0);
     void finder.searchText(term.trim()).then((r) => { if (alive) setHits(r.slice(0, 12).map((h) => ({ id: h.id, name: h.name, code: h.code ?? null, image_url: h.image_url ?? null }))); }, () => { if (alive) setHits([]); }).finally(() => { if (alive) setSearching(false); });
     return () => { alive = false; window.clearTimeout(t); };
-  }, [term, finder]);
+  }, [term, finder, codeOnly]);
 
   function add(id: string, qty = 1) {
     setLines((cur) => (cur.some((l) => l.product_id === id) ? cur.map((l) => (l.product_id === id ? { ...l, qty: Math.min(MAX_LABELS, l.qty + qty) } : l)) : [...cur, { product_id: id, qty }]));
@@ -250,13 +253,16 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
           {source ? <span className="truncate rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ background: "color-mix(in oklab, var(--t-accent) 14%, transparent)" }}>{source}</span> : null}
         </div>
         <div className="relative">
-          <label className="flex items-center gap-2 rounded-xl border px-3" style={inputStyle}>
+          <div className="flex gap-2">
+          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border px-3" style={inputStyle}>
             {searching ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} style={{ color: "var(--t-muted)" }} />}
             <input ref={searchRef} value={q} onChange={(e) => { setQ(e.target.value); keys.reset(); }} onKeyDown={keys.onKeyDown} autoComplete="off" data-product-search
               placeholder="Buscar o escanear (nombre, referencia o código)…" className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none" />
             {q ? <button type="button" onClick={() => { setQ(""); setHits([]); }} aria-label="Limpiar"><X size={14} /></button> : null}
             <ScanButton className="-mr-2 h-9 border-0" onCode={(c) => { setQ(c); keys.reset(); searchRef.current?.focus(); }} />
           </label>
+          <CodeToggle onChange={() => searchRef.current?.focus()} />
+          </div>
           {hits.length && q ? (
             <ul className="absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-y-auto rounded-xl border p-1 shadow-2xl" style={{ borderColor: "var(--t-card-border)", background: "var(--t-bg-base)" }}>
               {hits.map((h, i) => (

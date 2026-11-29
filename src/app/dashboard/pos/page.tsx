@@ -17,6 +17,8 @@ import { QtyPicker } from "./QtyPicker";
 import { useErpFinderSource } from "../useErpFinder";
 import { PosDocuments, type PosDocument } from "./PosDocuments";
 import { matchesSearch, smartFilter } from "@/lib/search";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-search";
+import { CodeToggle } from "@/components/products/CodeToggle";
 import { CreditMeter } from "../clientes/CreditMeter";
 import { FULL_COLUMNS, creditBlockReason, normalizeThird, type CreditState, type ThirdParty } from "../clientes/terceros";
 import { OfflineDrafts } from "./OfflineDrafts";
@@ -77,6 +79,9 @@ type Product = {
   barcode?: string | null;
   /** IVA (%): lo necesita la factura de contingencia que se imprime sin conexión. */
   tax_rate?: number | null;
+  /** N.º interno y códigos anteriores: para la casilla «Código» (exacto), también sin conexión. */
+  product_no?: number | null;
+  legacy_codes?: string[] | null;
 };
 
 type Client = {
@@ -240,6 +245,7 @@ export default function PosPage() {
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [clientSearch, setClientSearch] = useState("");
   // El buscador de clientes se abre solo al tocar «Elegir / Cambiar cliente» (así nadie busca productos ahí).
   const [clientPicking, setClientPicking] = useState(false);
@@ -307,11 +313,13 @@ export default function PosPage() {
     const base = pointStock
       ? activeProducts.map((p) => ({ ...p, stock: pointStock.get(p.id) ?? 0 }))
       : products;
+    // Casilla «Código»: SOLO el código exacto (1598 no trae 15980).
+    if (codeOnly) return base.filter((p) => hasExactCode(p, term));
     // Código o código de barras exacto primero (sirve con lector de códigos).
     const exact = base.filter((p) => isExactCode(p, term));
     const rest = smartFilter(base.filter((p) => !exact.includes(p)), term, (product) => `${product.name} ${product.sku ?? ""} ${product.barcode ?? ""}`);
     return [...exact, ...rest];
-  }, [products, activeProducts, pointStock, search]);
+  }, [products, activeProducts, pointStock, search, codeOnly]);
 
   const selectedClient = useMemo(
     () => clients.find((client) => client.id === selectedClientId) ?? null,
@@ -716,19 +724,26 @@ export default function PosPage() {
         data = await withTimeout((async () => {
           const productPages: Product[] = [];
           let productError: unknown = null;
+          // Con N.º interno y códigos anteriores (20261355); si la base aún no los tiene, sin ellos.
+          let productCols = "id,name,price_1,price_2,price_3,price_4,price_5,min_wholesale,stock,image_url,active,sku,barcode,tax_rate,product_no,legacy_codes";
           for (let from = 0; ; from += 1000) {
-            const { data, error } = await sb
+            let { data, error } = await sb
               .from("products")
-              .select("id,name,price_1,price_2,price_3,price_4,price_5,min_wholesale,stock,image_url,active,sku,barcode,tax_rate")
+              .select(productCols)
               .eq("store_id", access.store!.id)
               .order("name", { ascending: true })
               .order("id")
               .range(from, from + 999);
+            if (error && from === 0 && /legacy_codes|product_no/i.test(error.message)) {
+              productCols = "id,name,price_1,price_2,price_3,price_4,price_5,min_wholesale,stock,image_url,active,sku,barcode,tax_rate";
+              ({ data, error } = await sb.from("products").select(productCols).eq("store_id", access.store!.id)
+                .order("name", { ascending: true }).order("id").range(from, from + 999));
+            }
             if (error) {
               productError = error;
               break;
             }
-            productPages.push(...((data as Product[]) ?? []));
+            productPages.push(...((data as unknown as Product[]) ?? []));
             if (!data || data.length < 1000) break;
           }
           const [
@@ -1976,6 +1991,7 @@ export default function PosPage() {
       search: async (q, limit) => {
         const term = q.trim().toLowerCase();
         const base = (pointStock ? activeProducts.map((p) => ({ ...p, stock: pointStock.get(p.id) ?? 0 })) : activeProducts).filter((p) => (p.stock ?? 0) > 0);
+        if (codeOnly) return base.filter((p) => hasExactCode(p, term)).slice(0, limit ?? 6).map((p) => ({ id: p.id, name: p.name, sku: p.sku ?? null, barcode: p.barcode ?? null, avail: p.stock ?? null }));
         const exact = base.filter((p) => isExactCode(p, term));
         const rest = smartFilter(base.filter((p) => !exact.includes(p)), term, (p) => `${p.name} ${p.sku ?? ""} ${p.barcode ?? ""}`);
         return [...exact, ...rest].slice(0, limit ?? 6).map((p) => ({ id: p.id, name: p.name, sku: p.sku ?? null, barcode: p.barcode ?? null, avail: p.stock ?? null }));
@@ -2269,6 +2285,7 @@ export default function PosPage() {
                   if (e.key === "Enter") e.preventDefault();
                 }}
               />
+              <CodeToggle className="self-center" onChange={() => searchRef.current?.focus()} />
               <ScanButton onCode={(c) => { setSearch(c); setVisibleCount(48); searchRef.current?.focus(); }} />
               <span data-rem-photo className="contents">
               <PhotoSearchButton

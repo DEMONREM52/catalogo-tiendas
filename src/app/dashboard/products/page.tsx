@@ -29,11 +29,15 @@ import { useProductsVoice, type ProductsVoiceApi } from "./useProductsVoice";
 import { PublishButton, toState } from "@/components/products/PublishButton";
 import type { PublishState } from "@/lib/products/radar";
 import { ScanButton } from "@/components/scan/ScanButton";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { exactCodeSearch, useCodeSearch } from "@/lib/products/code-search";
 
 type Category = { id: string; name: string; active?: boolean };
 
 // Editor rápido (el mismo del Radar): se carga solo al tocar el nombre de un producto.
 const QuickEdit = dynamic(() => import("./radar/QuickEdit").then((m) => m.QuickEdit), { ssr: false });
+// Códigos automáticos (20261355): se carga solo al abrirlo.
+const AutoCodesSheet = dynamic(() => import("./AutoCodesSheet").then((m) => m.AutoCodesSheet), { ssr: false });
 
 type Product = {
   id: string;
@@ -232,6 +236,7 @@ export default function ProductsListPage() {
   const canImport = useCan("products_import");
   const canCreate = useCan("products_create");
   const [cleaning, setCleaning] = useState(false);
+  const [codesOpen, setCodesOpen] = useState(false);
   // Tocar el nombre abre el editor rápido; F2 abre el buscador para editar otro producto.
   const canEditProducts = useCan("products");
   const [quickId, setQuickId] = useState<string | null>(null);
@@ -256,6 +261,7 @@ export default function ProductsListPage() {
 
   // filtros
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   // Temporizador: busca cuando paras de escribir (una letra espera más); Enter busca ya.
   const { value: dq, pending: qPending, delay: qDelay, flush: flushQ } = useSearchValue(q);
   const router = useRouter();
@@ -472,6 +478,9 @@ export default function ProductsListPage() {
      - requiere que hayas creado el SQL del RPC en Supabase
      - trae 50 por página, ranking pro, tolera typos y multi-palabras
   ========================================================== */
+  // Filas del buscador (cada RPC trae columnas distintas).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type SearchRow = any;
   async function runProSearchPage(offset: number, append: boolean) {
     if (!storeId) return;
 
@@ -482,33 +491,39 @@ export default function ProductsListPage() {
 
     const query = dq.trim();
 
-    const searchArgs = {
-      p_store_id: storeId,
-      p_query: query,
-      p_limit: SEARCH_PAGE,
-      p_offset: offset,
-      p_status: statusFilter, // 'all'|'active'|'inactive'
-      p_category_id: categoryFilter === "all" ? null : categoryFilter,
+    const fetchPage = async (term: string, off: number): Promise<SearchRow[]> => {
+      const searchArgs = {
+        p_store_id: storeId,
+        p_query: term,
+        p_limit: SEARCH_PAGE,
+        p_offset: off,
+        p_status: statusFilter, // 'all'|'active'|'inactive'
+        p_category_id: categoryFilter === "all" ? null : categoryFilter,
+      };
+      // Búsqueda segura (sin costo). Si aún no existe la migración 20261111, se usa la anterior.
+      let { data, error } = await sb.rpc("search_products_safe", searchArgs);
+      if (error && /Could not find the function|schema cache/i.test(error.message)) ({ data, error } = await sb.rpc("search_products_pro", searchArgs));
+      // Si el buscador avanzado falla por el costo protegido, se busca directo (sin el costo).
+      if (isPermissionOrMissing(error)) {
+        try {
+          data = await searchProductsDirect(storeId, term, { limit: SEARCH_PAGE, offset: off, status: statusFilter, categoryId: categoryFilter === "all" ? null : categoryFilter });
+          error = null;
+        } catch (e) { error = e as typeof error; }
+      }
+      if (error) throw error;
+      return (data ?? []) as SearchRow[];
     };
-    // Búsqueda segura (sin costo). Si aún no existe la migración 20261111, se usa la anterior.
-    let { data, error } = await sb.rpc("search_products_safe", searchArgs);
-    if (error && /Could not find the function|schema cache/i.test(error.message)) ({ data, error } = await sb.rpc("search_products_pro", searchArgs));
-    // Si el buscador avanzado falla por el costo protegido, se busca directo (sin el costo).
-    if (isPermissionOrMissing(error)) {
-      try {
-        data = await searchProductsDirect(storeId, query, { limit: SEARCH_PAGE, offset, status: statusFilter, categoryId: categoryFilter === "all" ? null : categoryFilter });
-        error = null;
-      } catch (e) { error = e as typeof error; }
-    }
 
-    if (reqIdRef.current !== myReq) return; // cancelado por escribir más
-
-    if (error) {
-      setSearching(false);
+    let rows: SearchRow[];
+    try {
+      // Casilla «Código»: solo el código exacto (1598 no trae 15980), en una sola página.
+      rows = codeOnly ? (offset > 0 ? [] : await exactCodeSearch(storeId, query, (t) => fetchPage(t, 0))) : await fetchPage(query, offset);
+    } catch (error) {
+      if (reqIdRef.current === myReq) setSearching(false);
       throw error;
     }
 
-    const rows = (data ?? []) as any[];
+    if (reqIdRef.current !== myReq) return; // cancelado por escribir más
 
     // mapea numeric -> number
     let mapped: Product[] = rows.map((r) => ({
@@ -561,7 +576,7 @@ export default function ProductsListPage() {
 
     setProducts((prev) => (append ? [...prev, ...mapped] : mapped));
     setSearchOffset(offset + SEARCH_PAGE);
-    setHasMoreSearch(rows.length === SEARCH_PAGE);
+    setHasMoreSearch(!codeOnly && rows.length === SEARCH_PAGE);
 
     // modo búsqueda no usa paginado normal
     setHasMore(false);
@@ -805,7 +820,7 @@ export default function ProductsListPage() {
     })();
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storeId, dq, statusFilter, categoryFilter, stockFilter, minPrice, maxPrice, createdFrom, createdTo]);
+  }, [storeId, dq, statusFilter, categoryFilter, stockFilter, minPrice, maxPrice, createdFrom, createdTo, codeOnly]);
 
   const filtered = useMemo(() => {
     const matching = products.filter((product) => {
@@ -942,6 +957,11 @@ export default function ProductsListPage() {
                   <Link href="/dashboard/datos" className="rounded-xl border px-2.5 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }} title="Exportar o importar productos, terceros, cartera, inventario y más">
                     🔄 Exportar / importar todo
                   </Link>
+                  {canEditProducts && storeId ? (
+                    <button type="button" onClick={() => setCodesOpen(true)} className="rounded-xl border px-2.5 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }} title="Código automático: PREFIJO + N.º interno, por tienda, categoría o producto">
+                      🔢 Códigos
+                    </button>
+                  ) : null}
                 </div>
                 {/* Celular: lo de siempre en un menú «⋯». */}
                 <details className="relative md:hidden">
@@ -950,6 +970,9 @@ export default function ProductsListPage() {
                     <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); void reloadAll(); }} disabled={loading || loadingMore || searching} className="rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)] disabled:opacity-50">🔄 Recargar</button>
                     {canImport ? <Link role="menuitem" href="/dashboard/products/importar" className="rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)]">📥 Importar Excel</Link> : null}
                     <Link role="menuitem" href="/dashboard/datos" className="rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)]">📦 Exportar / importar todo</Link>
+                    {canEditProducts && storeId ? (
+                      <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); setCodesOpen(true); }} className="rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)]">🔢 Códigos automáticos</button>
+                    ) : null}
                     {canDelete && storeId ? (
                       <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); setCleaning(true); }} className="rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)]">🧹 Limpiar sin movimientos</button>
                     ) : null}
@@ -1001,6 +1024,7 @@ export default function ProductsListPage() {
                   />
                   <SearchTimer pending={qPending} delay={qDelay} term={q} />
                 </div>
+                <CodeToggle />
                 <ScanButton onCode={(c) => setQ(c)} />
                 <PhotoSearchButton
                   source={finderSource}
@@ -1321,6 +1345,7 @@ export default function ProductsListPage() {
         title="Editar un producto" subtitle="Escribe el nombre o el código, o toma una foto." pickLabel="Editar"
         onPick={(hit) => { setFinderOpen(false); router.push(`/dashboard/products/${hit.id}`); }} />
       {cleaning && storeId ? <CleanupProductsSheet storeId={storeId} onClose={() => setCleaning(false)} onChanged={() => void reloadAll()} /> : null}
+      {codesOpen && storeId ? <AutoCodesSheet storeId={storeId} onClose={() => setCodesOpen(false)} onChanged={() => void reloadAll()} /> : null}
     </main>
   );
 }

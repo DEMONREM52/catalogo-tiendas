@@ -19,6 +19,8 @@ import { ProductPhotoButton } from "../PhotoSearchControls";
 import type { FinderHit } from "@/components/product-finder/ProductFinder";
 import type { PickerCategory } from "../products/CategoryPicker";
 import { mapLimit } from "@/lib/net/map-limit";
+import { exactCodeSearch, useCodeSearch } from "@/lib/products/code-search";
+import { CodeToggle } from "@/components/products/CodeToggle";
 
 // El mismo editor rápido del Radar (se carga solo al abrirlo: trae el editor de texto).
 const QuickEdit = dynamic(() => import("../products/radar/QuickEdit").then((m) => m.QuickEdit), { ssr: false });
@@ -158,10 +160,12 @@ export function useProductSearch({
   const cache = useRef(new Map<string, ProductHit[]>());
   // Enter: busca ya lo escrito, sin esperar a que se deje de escribir.
   const [now, setNow] = useState<string | null>(null);
+  // Casilla «Código»: solo el código exacto (1598 no trae 15980).
+  const [codeOnly] = useCodeSearch();
 
   useEffect(() => {
     if (!enabled) return;
-    const key = `${storeId}|${warehouseId ?? ""}|${inStockOnly ? 1 : 0}|${limit}|${includeInactive ? 1 : 0}|${query.trim().toLowerCase()}`;
+    const key = `${storeId}|${warehouseId ?? ""}|${inStockOnly ? 1 : 0}|${limit}|${includeInactive ? 1 : 0}|${codeOnly ? "c" : ""}|${query.trim().toLowerCase()}`;
     let alive = true;
     const cached = cache.current.get(key);
     if (cached) {
@@ -171,15 +175,23 @@ export function useProductSearch({
     }
     setLoading(true);
     const timer = window.setTimeout(async () => {
-      const { data, error: err } = await searchProductsRpc({ storeId, q: query, warehouseId, inStockOnly, limit, includeInactive });
-      if (!alive) return;
-      setLoading(false);
-      if (err) {
+      const run = async (q: string) => {
+        const { data, error: err } = await searchProductsRpc({ storeId, q, warehouseId, inStockOnly, limit, includeInactive });
+        if (err) throw err;
+        return (data ?? []) as ProductHit[];
+      };
+      let rows: ProductHit[];
+      try {
+        rows = codeOnly && query.trim() ? await exactCodeSearch(storeId, query, run) : await run(query);
+      } catch (err) {
+        if (!alive) return;
+        setLoading(false);
         setError(errorMessage(err));
         return;
       }
+      if (!alive) return;
+      setLoading(false);
       setError(null);
-      const rows = (data ?? []) as ProductHit[];
       cache.current.set(key, rows);
       setHits(rows);
     }, now === query ? 0 : searchDelay(query));
@@ -187,7 +199,7 @@ export function useProductSearch({
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [enabled, query, now, storeId, warehouseId, inStockOnly, limit, includeInactive]);
+  }, [enabled, query, now, storeId, warehouseId, inStockOnly, limit, includeInactive, codeOnly]);
 
   return { hits, loading, error, searchNow: () => setNow(query) };
 }
@@ -408,6 +420,7 @@ export function ProductPicker({
           }}
           onKeyDown={keys.onKeyDown}
         />
+        <CodeToggle onChange={() => { setOpen(true); inputRef?.current?.focus(); }} />
         <ScanButton onCode={(c) => { setQuery(c); keys.reset(); setOpen(true); inputRef?.current?.focus(); }} />
         <InventoryPhotoButton storeId={storeId} warehouseId={warehouseId} inStockOnly={inStockOnly} includeInactive={includeInactive} excludeIds={excludeIds} onMessage={setPhotoMsg} onPick={pick} />
       </div>
@@ -583,6 +596,7 @@ export function ProductSearchModal({
                   <span className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin rounded-full border-2 border-t-transparent" style={{ borderColor: "var(--t-accent)", borderTopColor: "transparent" }} />
                 ) : null}
               </div>
+              <CodeToggle className="self-center" onChange={() => inputRef.current?.focus()} />
               <ScanButton onCode={(c) => { setQuery(c); keys.reset(); inputRef.current?.focus(); }} />
               <InventoryPhotoButton storeId={storeId} warehouseId={warehouseId} inStockOnly={inStockOnly} includeInactive={includeInactive} excludeIds={excludeIds} onMessage={setPhotoMsg} onPick={pick} />
             </div>

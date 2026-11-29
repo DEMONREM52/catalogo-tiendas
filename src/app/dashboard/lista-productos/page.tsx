@@ -18,6 +18,8 @@ import { useErpFinderSource } from "../useErpFinder";
 import { useCan } from "@/lib/permission-runtime";
 import { searchDelay } from "@/lib/search-timing";
 import { ScanButton } from "@/components/scan/ScanButton";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { exactCodeSearch, useCodeSearch } from "@/lib/products/code-search";
 
 type StockFilter = "all" | "has" | "missing" | "elsewhere";
 type StatusFilter = "active" | "inactive" | "all";
@@ -87,6 +89,7 @@ export default function ProductListPage() {
   const [fatal, setFatal] = useState<string | null>(null);
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [point, setPoint] = useState("");
   const [category, setCategory] = useState("");
   const [stock, setStock] = useState<StockFilter>("all");
@@ -139,8 +142,22 @@ export default function ProductListPage() {
 
   const fetchPage = useCallback(async (offset: number) => {
     if (!store) return null;
+    // Casilla «Código»: solo el código exacto (1598 no trae 15980), en una sola página.
+    if (codeOnly && filters.q.trim()) {
+      if (offset > 0) return null;
+      let first: BrowseResult | null = null;
+      const run = async (t: string) => {
+        const r = await fiscalRpc<BrowseResult>("erp_product_catalog_browse", { p_store: store.id, p_filters: { ...filters, q: t }, p_limit: PAGE, p_offset: 0 });
+        if (!r.ok) throw new Error(r.message ?? "No se pudo cargar la lista.");
+        first ??= r;
+        return r.items;
+      };
+      const items = await exactCodeSearch(store.id, filters.q, run);
+      const base = first as BrowseResult | null;
+      return base ? { ...base, items, total: items.length } : null;
+    }
     return fiscalRpc<BrowseResult>("erp_product_catalog_browse", { p_store: store.id, p_filters: filters, p_limit: PAGE, p_offset: offset });
-  }, [store, filters]);
+  }, [store, filters, codeOnly]);
 
   const load = useCallback(async () => {
     if (!store) return;
@@ -311,6 +328,7 @@ export default function ProductListPage() {
       <section className="sticky top-0 z-20 -mx-1 space-y-2 rounded-[22px] border p-2.5 backdrop-blur-md sm:space-y-2.5 sm:p-4" style={{ borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-bg-base) 90%, transparent)" }}>
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_14rem_12rem_11rem]">
           <div className="flex gap-2">
+          <CodeToggle className="order-last" onChange={() => searchRef.current?.focus()} />
           <div className="relative min-w-0 flex-1">
             <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 opacity-60" />
             <input

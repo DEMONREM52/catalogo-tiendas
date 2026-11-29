@@ -16,6 +16,7 @@ import {
 import { CategoryPicker, saveProductCategoryIds } from "../CategoryPicker";
 import { requestImageIndex } from "@/lib/image-search/indexer";
 import { checkProductCode, cleanProductCode } from "../product-code";
+import { useAutoCodes } from "@/lib/products/auto-codes";
 import { PricingPanel, loadDefaultMarkup, type Markups } from "../PricingPanel";
 import { useCan } from "@/lib/permission-runtime";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -38,6 +39,7 @@ export default function CreateProductPage() {
   const creatingNow = useRef(false);
 
   const [storeId, setStoreId] = useState<string | null>(null);
+  const autoCodes = useAutoCodes(storeId);
   const [userId, setUserId] = useState<string | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
@@ -156,7 +158,8 @@ export default function CreateProductPage() {
     try {
       const sb = supabaseBrowser();
 
-      const sku = cleanProductCode(code);
+      // Con códigos automáticos el código lo pone la base.
+      const sku = autoCodes?.enabled ? null : cleanProductCode(code);
       if (storeId) await checkProductCode(storeId, sku);
       const payload = {
         store_id: storeId,
@@ -253,10 +256,16 @@ export default function CreateProductPage() {
             <Field label="Descripción corta" icon="💬" help="Una o dos frases que salen debajo del nombre.">
               <RichTextEditor value={description} onChange={setDescription} placeholder="Ej: Resistente al agua, batería de 7 días y más de 100 modos deportivos." minHeight={90} />
             </Field>
+            {autoCodes?.enabled ? (
+              <p className="rounded-2xl border px-3 py-2 text-xs" style={{ borderColor: "var(--t-card-border)", color: "var(--t-muted)" }}>
+                🔖 El código lo pone el sistema: <b className="font-mono">{autoCodes.prefix ?? ""}</b> + su N.º interno (o el prefijo de su categoría). Si trae otro código, ponlo en «Código de barras» al editarlo.
+              </p>
+            ) : (
             <Field label="Código del producto" icon="🔖" help="Vacío = se usa el número interno. El código de barras se agrega después al editarlo.">
               <input className={`${inputCls} uppercase`} style={inputStyle} value={code} maxLength={40} placeholder="Ej: OLL-01"
                 onChange={(e) => { const el = e.target; const at = el.selectionStart; setCode(el.value.toUpperCase()); requestAnimationFrame(() => { try { el.setSelectionRange(at, at); } catch {} }); }} />
             </Field>
+            )}
 
           </div>
         </div>
