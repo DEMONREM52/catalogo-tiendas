@@ -1808,6 +1808,16 @@ export const RELEASES: Release[] = [
       { icon: "⬇️", text: "Antes y después en Excel" },
     ],
   },
+  {
+    id: 175, date: "2026-11-29", title: "🏷️ Data Matrix, PDF417 y GS1-128 en las etiquetas",
+    summary: "En el diseño de etiquetas, el QR ahora puede ser también Data Matrix (cuadrado y muy pequeño, para piezas y frascos) o PDF417 (rectangular, para etiquetas bajitas). En códigos de barras está GS1-128 con lote, vencimiento o serial: RemHub revisa los identificadores, fechas y dígitos de control antes de imprimir.",
+    paths: ["/dashboard/etiquetas"],
+    demo: [
+      { icon: "🔳", text: "Data Matrix" },
+      { icon: "▤", text: "PDF417" },
+      { icon: "📦", text: "GS1-128 con lote y vence" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

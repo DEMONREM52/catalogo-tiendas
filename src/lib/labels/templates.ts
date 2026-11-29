@@ -104,7 +104,7 @@ const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 const oneOf = <T extends string | number>(v: unknown, list: readonly T[], d: T) => (list.includes(v as T) ? (v as T) : d);
 const color = (v: unknown, d: string) => (typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? v : d);
 const colorOrNull = (v: unknown) => (typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? v : null);
-const FORMATS: BarcodeFormat[] = ["CODE128", "CODE128A", "CODE128B", "CODE128C", "CODE39", "EAN13", "EAN8", "UPC", "UPCE", "ITF", "ITF14", "codabar", "MSI", "pharmacode"];
+const FORMATS: BarcodeFormat[] = ["CODE128", "CODE128A", "CODE128B", "CODE128C", "CODE39", "EAN13", "EAN8", "UPC", "UPCE", "ITF", "ITF14", "codabar", "MSI", "pharmacode", "GS1_128"];
 const TYPES: ElementType[] = ["text", "qr", "barcode", "rect", "ellipse", "line", "image"];
 
 /** Limpia un diseño: medidas dentro de rangos, opciones válidas, identificadores únicos, sin campos raros. */
@@ -142,7 +142,7 @@ export function normalizeDesign(raw: unknown): LabelDesign {
         break;
       }
       case "qr":
-        elements.push({ ...newQr(), ...base, content: str(o.content, "", 2000), ecc: oneOf(o.ecc, ["L", "M", "Q", "H"] as const, "M"), quiet: Math.round(num(o.quiet, 1, 0, 8)), color: color(o.color, "#000000"), align: oneOf(o.align, ["left", "center", "right"] as const, "center"), valign: oneOf(o.valign, ["top", "middle", "bottom"] as const, "middle") });
+        elements.push({ ...newQr(), ...base, content: str(o.content, "", 2000), ...(o.symbology === "datamatrix" || o.symbology === "pdf417" ? { symbology: o.symbology } : {}), ecc: oneOf(o.ecc, ["L", "M", "Q", "H"] as const, "M"), quiet: Math.round(num(o.quiet, 1, 0, 8)), color: color(o.color, "#000000"), align: oneOf(o.align, ["left", "center", "right"] as const, "center"), valign: oneOf(o.valign, ["top", "middle", "bottom"] as const, "middle") });
         break;
       case "barcode":
         elements.push({ ...newBarcode(), ...base, content: str(o.content, "", 200), format: oneOf(o.format, FORMATS, "CODE128"), showText: bool(o.showText, false), textSize: num(o.textSize, 6, 2, 30), quiet: Math.round(num(o.quiet, 10, 0, 20)), color: color(o.color, "#000000"), align: oneOf(o.align, ["left", "center", "right"] as const, "center") });

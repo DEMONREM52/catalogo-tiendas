@@ -57,6 +57,8 @@ function rotatedBox(el: LabelElement) {
 
 export function elementLabel(el: LabelElement) {
   if (el.name) return el.name;
+  if (el.type === "qr" && el.symbology === "datamatrix") return "Data Matrix";
+  if (el.type === "qr" && el.symbology === "pdf417") return "PDF417";
   return { text: "Texto", qr: "QR", barcode: "Código de barras", rect: "Rectángulo", ellipse: "Círculo", line: "Línea", image: "Imagen" }[el.type];
 }
 
@@ -135,12 +137,12 @@ function drawText(el: Extract<LabelElement, { type: "text" }>, text: string, mea
 }
 
 function drawQr(el: Extract<LabelElement, { type: "qr" }>, content: string, dpi: number, add: Add) {
-  const lay = layoutQr(content, el.ecc, el.quiet, el.w, el.h, dpi);
+  const lay = layoutQr(content, el.ecc, el.quiet, el.w, el.h, dpi, el.symbology ?? "qr");
   lay.issues.forEach((i) => add(i.level, i.message));
   if (!lay.ok) return "";
-  const ox = snapMm(el.x + alignOff(el.align, el.w - lay.sideMm), dpi);
-  const oy = snapMm(el.y + alignOff(el.valign, el.h - lay.sideMm), dpi);
-  return `<rect x="${n(ox)}" y="${n(oy)}" width="${n(lay.sideMm)}" height="${n(lay.sideMm)}" fill="#ffffff"/>`
+  const ox = snapMm(el.x + alignOff(el.align, el.w - lay.widthMm), dpi);
+  const oy = snapMm(el.y + alignOff(el.valign, el.h - lay.heightMm), dpi);
+  return `<rect x="${n(ox)}" y="${n(oy)}" width="${n(lay.widthMm)}" height="${n(lay.heightMm)}" fill="#ffffff"/>`
     + `<path d="${qrPath(lay.matrix, lay.quiet)}" transform="translate(${n(ox)} ${n(oy)}) scale(${lay.moduleMm})" fill="${safeColor(el.color)}" shape-rendering="crispEdges"/>`;
 }
 

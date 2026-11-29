@@ -5,6 +5,7 @@ import { MONO_DEFS, renderLabel, type ElementIssue } from "@/lib/labels/render";
 import { SAMPLE_DATA, type LabelData } from "@/lib/labels/data";
 import { cellOrigins, pageHeight } from "@/lib/labels/layout";
 import { canvasMeasure } from "@/lib/labels/measure-browser";
+import { useBwipReady } from "@/lib/labels/use-bwip";
 import type { LabelDesign, PrinterProfile } from "@/lib/labels/types";
 
 /** Una etiqueta dibujada (el mismo SVG que se imprime). El SVG viene escapado del motor: no lleva HTML del usuario. */
@@ -12,11 +13,14 @@ export function LabelSvg({ design, data = SAMPLE_DATA, dpi = 203, images, classN
   design: LabelDesign; data?: LabelData; dpi?: number; images?: { logo?: string | null; foto?: string | null };
   className?: string; style?: React.CSSProperties; outline?: boolean;
 }) {
+  const codesReady = useBwipReady(design);
   const html = useMemo(() => {
     const r = renderLabel({ design, data, dpi, measure: canvasMeasure, images });
     const w = design.w, h = design.h;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" style="display:block">${MONO_DEFS}<rect width="${w}" height="${h}" fill="#fff"/>${r.body}${outline ? `<rect x="0.05" y="0.05" width="${w - 0.1}" height="${h - 0.1}" fill="none" stroke="#cbd5e1" stroke-width="0.12"/>` : ""}</svg>`;
-  }, [design, data, dpi, images, outline]);
+    // codesReady: se vuelve a dibujar cuando llega el generador de Data Matrix, PDF417 o GS1-128.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- codesReady redibuja al llegar el generador
+  }, [design, data, dpi, images, outline, codesReady]);
   return <div className={className} style={{ aspectRatio: `${design.w} / ${design.h}`, ...style }} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

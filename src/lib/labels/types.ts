@@ -17,7 +17,12 @@ export type Ecc = "L" | "M" | "Q" | "H";
 
 export type BarcodeFormat =
   | "CODE128" | "CODE128A" | "CODE128B" | "CODE128C"
-  | "CODE39" | "EAN13" | "EAN8" | "UPC" | "UPCE" | "ITF" | "ITF14" | "codabar" | "MSI" | "pharmacode";
+  | "CODE39" | "EAN13" | "EAN8" | "UPC" | "UPCE" | "ITF" | "ITF14" | "codabar" | "MSI" | "pharmacode"
+  /** GS1-128 con identificadores de aplicación: «(01)07701234567890(10)LOTE1(17)271231». */
+  | "GS1_128";
+
+/** Códigos 2D del elemento «qr»: QR, Data Matrix (cuadrado) o PDF417 (rectangular, de varias filas). */
+export type Symbology = "qr" | "datamatrix" | "pdf417";
 
 type Base = {
   /** Identificador estable del elemento dentro del diseño. */
@@ -71,6 +76,9 @@ export type QrElement = Base & {
   type: "qr";
   /** Lo que lleva el QR (puede ser distinto del texto visible). */
   content: string;
+  /** Tipo de código 2D (sin valor: QR, como las plantillas guardadas antes). */
+  symbology?: Symbology;
+  /** Corrección de errores (solo QR; Data Matrix y PDF417 la eligen según el contenido). */
   ecc: Ecc;
   /** Margen blanco alrededor, en módulos (el estándar pide 4; en etiquetas basta 1 si hay blanco alrededor). */
   quiet: number;

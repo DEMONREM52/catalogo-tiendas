@@ -7,7 +7,8 @@ import {
   Trash2, Type, Undo2, Unlock, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import Swal from "@/lib/swal";
-import { BARCODE_FORMATS, layoutBarcode, layoutQr } from "@/lib/labels/codes";
+import { BARCODE_FORMATS, SYMBOLOGIES, layoutBarcode, layoutQr } from "@/lib/labels/codes";
+import { useBwipReady } from "@/lib/labels/use-bwip";
 import { VARIABLES, resolveTokens, type LabelData } from "@/lib/labels/data";
 import { canvasMeasure } from "@/lib/labels/measure-browser";
 import { MONO_DEFS, elementLabel, renderLabel, safeImageUrl } from "@/lib/labels/render";
@@ -128,7 +129,10 @@ export default function Designer({ storeId, template, profile, canSave, sample, 
   // ------------------------------------------------------------ elementos
   const selected = design.elements.filter((e) => sel.includes(e.id));
   const one = selected.length === 1 ? selected[0] : null;
-  const rendered = useMemo(() => renderLabel({ design, data: sample.data, dpi: profile.dpi, measure: canvasMeasure, images: sample.images }), [design, sample, profile.dpi]);
+  const codesReady = useBwipReady(design);
+  // codesReady: se vuelve a dibujar cuando llega el generador de Data Matrix, PDF417 o GS1-128.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- codesReady redibuja al llegar el generador
+  const rendered = useMemo(() => renderLabel({ design, data: sample.data, dpi: profile.dpi, measure: canvasMeasure, images: sample.images }), [design, sample, profile.dpi, codesReady]);
   const badIds = new Set(rendered.issues.filter((i) => i.level === "error").map((i) => i.elementId));
 
   function addElement(el: LabelElement) {
@@ -711,12 +715,21 @@ const QR_PRESETS: Array<[string, string]> = [
 
 function QrProps({ el, sample, dpi, onPatch }: { el: QrElement; sample: LabelData; dpi: number; onPatch: (p: Partial<QrElement>, k?: string) => void }) {
   const content = resolveTokens(el.content, sample).trim();
-  const lay = layoutQr(content, el.ecc, el.quiet, el.w, el.h, dpi);
+  const sym = el.symbology ?? "qr";
+  const symInfo = SYMBOLOGIES.find((s) => s.key === sym);
+  const lay = layoutQr(content, el.ecc, el.quiet, el.w, el.h, dpi, sym);
   const [wa, setWa] = useState({ phone: "", msg: "" });
   const [url, setUrl] = useState("");
   return (
     <div className="space-y-2">
-      <ContentField label="Lo que lleva el QR (puede ser distinto del texto visible)" value={el.content} onChange={(v) => onPatch({ content: v }, "content")} />
+      <div className="flex flex-wrap gap-1">
+        {SYMBOLOGIES.map((s) => (
+          <Toggle2 key={s.key} on={sym === s.key} title={s.hint}
+            onClick={() => onPatch(s.key === "qr" ? { symbology: undefined } : { symbology: s.key, quiet: Math.max(el.quiet, s.key === "pdf417" ? 2 : 1) })}>{s.label}</Toggle2>
+        ))}
+      </div>
+      <p className="text-[11px]" style={{ color: "var(--t-muted)" }}>{symInfo?.hint}</p>
+      <ContentField label={`Lo que lleva el ${symInfo?.label ?? "QR"} (puede ser distinto del texto visible)`} value={el.content} onChange={(v) => onPatch({ content: v }, "content")} />
       <div className="flex flex-wrap gap-1">
         {QR_PRESETS.map(([l, v]) => <button key={l} type="button" onClick={() => onPatch({ content: v })} className="rounded-md border px-1.5 py-0.5 text-[11px]" style={{ borderColor: el.content === v ? "var(--t-accent)" : "var(--t-card-border)" }}>{l}</button>)}
       </div>
@@ -745,8 +758,8 @@ function QrProps({ el, sample, dpi, onPatch }: { el: QrElement; sample: LabelDat
         </div>
       </details>
       <div className="grid grid-cols-3 gap-2">
-        <label className="text-[10px] font-bold uppercase" style={{ color: "var(--t-muted)" }} title="Más alta = aguanta rayones, pero el QR sale más denso">Corrección
-          <select value={el.ecc} onChange={(e) => onPatch({ ecc: e.target.value as Ecc })} className="mt-0.5 h-8 w-full rounded-lg border px-1 text-xs" style={inputStyle}>
+        <label className="text-[10px] font-bold uppercase" style={{ color: "var(--t-muted)" }} title={sym === "qr" ? "Más alta = aguanta rayones, pero el QR sale más denso" : "Data Matrix y PDF417 eligen la corrección según el contenido"}>Corrección
+          <select value={el.ecc} disabled={sym !== "qr"} onChange={(e) => onPatch({ ecc: e.target.value as Ecc })} className="mt-0.5 h-8 w-full rounded-lg border px-1 text-xs disabled:opacity-50" style={inputStyle}>
             <option value="L">L · 7 %</option><option value="M">M · 15 %</option><option value="Q">Q · 25 %</option><option value="H">H · 30 %</option>
           </select>
         </label>
@@ -759,12 +772,20 @@ function QrProps({ el, sample, dpi, onPatch }: { el: QrElement; sample: LabelDat
       </div>
       {lay.ok ? (
         <p className="text-[11px]" style={{ color: "var(--t-muted)" }}>
-          {lay.n}×{lay.n} cuadritos de {lay.moduleMm.toFixed(3)} mm ({lay.moduleDots} punto{lay.moduleDots === 1 ? "" : "s"} a {dpi} dpi) · mide {lay.sideMm.toFixed(2)} mm · lleva «{content.slice(0, 60)}{content.length > 60 ? "…" : ""}»
+          {lay.cols}×{lay.rows} módulos de {lay.moduleMm.toFixed(3)} mm ({lay.moduleDots} punto{lay.moduleDots === 1 ? "" : "s"} a {dpi} dpi) · mide {lay.widthMm.toFixed(2)}{lay.cols === lay.rows ? "" : ` × ${lay.heightMm.toFixed(2)}`} mm · lleva «{content.slice(0, 60)}{content.length > 60 ? "…" : ""}»
         </p>
       ) : null}
     </div>
   );
 }
+
+/** Ejemplos de GS1-128: {barras} es el código del producto (EAN-13 → GTIN-14 con un 0 adelante). */
+const GS1_PRESETS: Array<[string, string]> = [
+  ["GTIN", "(01){barras}"],
+  ["GTIN + lote", "(01){barras}(10)L001"],
+  ["GTIN + lote + vence", "(01){barras}(17)271231(10)L001"],
+  ["GTIN + serial", "(01){barras}(21){consecutivo}"],
+];
 
 function BarcodeProps({ el, sample, dpi, onPatch, onToQr }: { el: BarcodeElement; sample: LabelData; dpi: number; onPatch: (p: Partial<BarcodeElement>, k?: string) => void; onToQr: () => void }) {
   const content = resolveTokens(el.content, sample).trim();
@@ -779,6 +800,11 @@ function BarcodeProps({ el, sample, dpi, onPatch, onToQr }: { el: BarcodeElement
         </select>
       </label>
       <p className="text-[11px]" style={{ color: fmt?.commercial ? "#d97706" : "var(--t-muted)" }}>{fmt?.hint}</p>
+      {el.format === "GS1_128" ? (
+        <div className="flex flex-wrap gap-1">
+          {GS1_PRESETS.map(([l, v]) => <button key={l} type="button" onClick={() => onPatch({ content: v })} className="rounded-md border px-1.5 py-0.5 text-[11px]" style={{ borderColor: el.content === v ? "var(--t-accent)" : "var(--t-card-border)" }}>{l}</button>)}
+        </div>
+      ) : null}
       <div className="grid grid-cols-3 gap-2">
         <MmField label="Margen blanco" value={el.quiet} onChange={(v) => onPatch({ quiet: Math.round(v) })} min={0} max={20} step={1} unit="mód." />
         <MmField label="Letra" value={el.textSize} onChange={(v) => onPatch({ textSize: v })} min={2} max={30} step={0.5} unit="pt" disabled={!el.showText} />
@@ -790,6 +816,8 @@ function BarcodeProps({ el, sample, dpi, onPatch, onToQr }: { el: BarcodeElement
       </div>
       {lay.ok ? (
         <p className="text-[11px]" style={{ color: "var(--t-muted)" }}>Barra más delgada: {lay.moduleMm.toFixed(3)} mm ({lay.moduleDots} punto{lay.moduleDots === 1 ? "" : "s"}) · ancho {lay.widthMm.toFixed(1)} de {el.w} mm · lleva «{lay.text}»</p>
+      ) : lay.pending ? (
+        <p className="text-[11px]" style={{ color: "var(--t-muted)" }}>Preparando el generador de códigos…</p>
       ) : (
         <Button variant="soft" icon={<QrCode size={14} />} onClick={onToQr}>Cambiar a QR con el mismo contenido</Button>
       )}

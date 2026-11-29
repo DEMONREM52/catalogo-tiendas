@@ -6,6 +6,8 @@ import Swal from "@/lib/swal";
 import { productLabelData, tokensIn, type LabelData } from "@/lib/labels/data";
 import { paginate, perPage, printDocument, rowsPerPage, validateProfile, type JobLabel } from "@/lib/labels/layout";
 import { canvasMeasure } from "@/lib/labels/measure-browser";
+import { needsBwip } from "@/lib/labels/bwip";
+import { useBwipReady } from "@/lib/labels/use-bwip";
 import { renderLabel, labelSvg, type ElementIssue } from "@/lib/labels/render";
 import { arrangeWithSeparators, separatorLabelDesign, separatorLabelText, type SeparatorSettings } from "@/lib/labels/separators";
 import type { LabelTemplate, PrinterProfile } from "@/lib/labels/types";
@@ -94,6 +96,7 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
   }, [store.id, point]);
 
   const pointName = points.find((p) => p.id === point)?.name ?? "";
+  const codesReady = useBwipReady(template.design);
   const usesSeq = useMemo(() => template.design.elements.some((e) => "content" in e && tokensIn(e.content).includes("consecutivo")), [template]);
   const dataFor = useCallback((p: LabelProduct, seq?: number): LabelData => productLabelData(
     { ...p, prices: pointPrices?.get(p.id) ?? p.prices },
@@ -112,7 +115,9 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
       m.set(p.id, renderLabel({ design: template.design, data: dataFor(p, 1), dpi: profile.dpi, measure: canvasMeasure, images: { logo: store.logo_url, foto: p.image_url } }));
     }
     return m;
-  }, [ready, products, template, dataFor, profile.dpi, store.logo_url]);
+    // codesReady: al llegar el generador de Data Matrix, PDF417 o GS1-128 se vuelve a dibujar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- codesReady redibuja al llegar el generador
+  }, [ready, products, template, dataFor, profile.dpi, store.logo_url, codesReady]);
   const errors = [...perProduct.entries()].filter(([, r]) => r.issues.some((i) => i.level === "error"));
   const allIssues = [...perProduct.values()].flatMap((r) => r.issues);
   const sizeMismatch = Math.abs(template.design.w - profile.labelW) > 0.3 || Math.abs(template.design.h - profile.labelH) > 0.3;
@@ -203,6 +208,7 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
   // ------------------------------------------------------------ imprimir
   async function print(auto = false) {
     if (busy || !jobLabels.length) return;
+    if (needsBwip(template.design) && !codesReady) return void Swal.fire({ ...swal, icon: "info", title: "Un momento", text: "Se está preparando el generador de códigos (Data Matrix, PDF417 o GS1-128). Intenta otra vez en unos segundos." });
     if (profileErrors.length) return void Swal.fire({ ...swal, icon: "error", title: "Revisa la impresora", text: profileErrors[0].message });
     if (errors.length) return void Swal.fire({ ...swal, icon: "error", title: "Hay etiquetas con errores", text: "Corrige los avisos en rojo (por ejemplo un código que no cabe) antes de imprimir." });
     if (sizeMismatch) {
