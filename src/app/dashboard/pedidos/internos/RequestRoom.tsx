@@ -27,7 +27,10 @@ import { markOwnAction, soundFor } from "@/lib/sounds/notify";
 import { useQtyAutosave } from "./qty-save";
 import { BoxesBoard, useRequestBoxes } from "./BoxesBoard";
 import { distribution, distributionText } from "./boxes";
-import { STOCK_REQUESTS_CHANGED_EVENT, SR_STATUS, SR_STEPS, isOpen, srError, timeAgo, type SrDetail, type SrSignStep } from "./types";
+import { QuickBoxBar, QuickBoxFab, QuickBoxStrip, QuickPickMark, useQuickBoxes } from "./QuickBoxes";
+
+const NO_ITEMS: SrItem[] = [];
+import { STOCK_REQUESTS_CHANGED_EVENT, SR_STATUS, SR_STEPS, isOpen, srError, timeAgo, type SrDetail, type SrItem, type SrSignStep } from "./types";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
 
 const swal = { background: "var(--t-bg-base)", color: "var(--t-text)", confirmButtonColor: "#8b5cf6" };
@@ -98,6 +101,8 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   const [view, setView] = useState<"list" | "boxes">("list");
   const [boxSelecting, setBoxSelecting] = useState(false);
   const boxes = useRequestBoxes(requestId);
+  // Cajas rápidas en la misma lista: elegir productos → «Crear caja» → queda arriba como «Caja 1».
+  const qb = useQuickBoxes(data?.items ?? NO_ITEMS, boxes);
   // Llegó escaneando el QR de una caja: abre la vista de cajas con esa caja abierta.
   const [focusBox, setFocusBox] = useState<string | null>(null);
   useEffect(() => {
@@ -610,7 +615,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
       {showChecklist && !boxes.error ? (
         <div className="flex gap-1 rounded-2xl border p-1" role="tablist" aria-label="Vista de productos" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)" }}>
           {([["list", checkSide === "pack" ? "📋 Lista de empaque" : "📋 Lista de lo que llegó"], ["boxes", `📦 Cajas${boxCount ? ` (${boxCount})` : ""}`]] as const).map(([k, l]) => (
-            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className="flex-1 rounded-xl px-3 py-1.5 text-xs font-black transition"
+            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => { setView(k); qb.setPicking(false); }} className="flex-1 rounded-xl px-3 py-1.5 text-xs font-black transition"
               style={view === k ? { background: "var(--t-accent)", color: "#fff" } : { color: "var(--t-muted)" }}>{l}</button>
           ))}
         </div>
@@ -668,6 +673,10 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           </p>
         </div>
       ) : null}
+      {showChecklist && !boxes.error && boxes.data ? (
+        <QuickBoxStrip request={data.request} items={data.items} thumbs={thumbs} qb={qb}
+          onOpenBoxes={(id) => { qb.setPicking(false); setFocusBox(id); setView("boxes"); }} />
+      ) : null}
       <div className="space-y-2">
         {onlyPending && doneCount === data.items.length ? <p className="rounded-2xl border p-4 text-center text-sm" style={{ borderColor: "#22c55e" }}>🎉 No falta nada por chulear.</p> : null}
         {queryWords.length && !shownItems.length ? <p className="rounded-2xl border p-4 text-center text-sm" style={{ borderColor: "var(--t-card-border)", color: "var(--t-muted)" }}>🔎 Ningún producto del pedido coincide con «{itemQuery.trim()}».</p> : null}
@@ -677,13 +686,15 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           const short = i.source_now < toSend && isOpen(r.status) && r.status !== "dispatched";
           return (
             <motion.div key={i.id} layout transition={{ type: "spring", stiffness: 380, damping: 32 }}
-              onClick={canCheck ? () => void toggleCheck(i.id) : undefined}
-              role={canCheck ? "button" : undefined} aria-pressed={canCheck ? Boolean(chk) : undefined}
+              onClick={qb.picking ? () => qb.toggle(i.id) : canCheck ? () => void toggleCheck(i.id) : undefined}
+              role={qb.picking || canCheck ? "button" : undefined} aria-pressed={qb.picking ? qb.selected.has(i.id) : canCheck ? Boolean(chk) : undefined}
               className={`flex touch-manipulation items-center gap-2 rounded-2xl border p-2 transition-colors sm:gap-3 sm:p-2.5 ${canCheck ? "cursor-pointer select-none active:scale-[0.99]" : ""}`}
-              style={chk
+              style={qb.picking && qb.selected.has(i.id)
+                ? { borderColor: "#ea580c", background: "color-mix(in oklab, #ea580c 12%, transparent)" }
+                : chk
                 ? { borderColor: "color-mix(in oklab, #22c55e 65%, transparent)", background: "color-mix(in oklab, #22c55e 14%, transparent)" }
                 : { borderColor: short ? "color-mix(in oklab, #f59e0b 50%, transparent)" : "var(--t-card-border)" }}>
-              {showChecklist ? (
+              {qb.picking ? <QuickPickMark qb={qb} itemId={i.id} name={i.name} /> : showChecklist ? (
                 <button type="button" disabled={!canCheck} onClick={(e) => { e.stopPropagation(); void toggleCheck(i.id); }}
                   aria-label={chk ? `Quitar chulo de ${i.name}` : `Chulear ${i.name}`}
                   className="-m-1.5 grid h-11 w-11 shrink-0 touch-manipulation place-items-center rounded-full p-1.5 disabled:cursor-default sm:h-12 sm:w-12">
@@ -867,6 +878,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
 
       {/* Barra flotante: el siguiente paso que te toca y, debajo, subir, agregar otro producto o bajar a las firmas. */}
       <div className={`pointer-events-none sticky bottom-0 z-20 -mx-1 pb-1 pt-2 ${boxSelecting && view === "boxes" ? "hidden" : ""}`}>
+      {qb.picking && view === "list" ? <QuickBoxBar request={data.request} qb={qb} /> : (<>
       {nextStep ? <div className="mb-2 flex justify-center px-1">{nextButton(false)}</div> : null}
       <div className="flex items-center justify-center gap-2">
         <button type="button" onClick={() => itemsScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })} aria-label="Subir al inicio" title="Subir al inicio"
@@ -892,7 +904,9 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           style={{ borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-bg-base) 88%, transparent)" }}>
           <ArrowDown size={18} />
         </button>
+        {view === "list" && showChecklist && !boxes.error ? <QuickBoxFab qb={qb} /> : null}
       </div>
+      </>)}
       </div>
     </div>
   ) : null;

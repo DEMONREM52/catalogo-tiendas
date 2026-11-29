@@ -16,7 +16,7 @@ import { ScanToBox } from "./ScanToBox";
 const swal = { background: "var(--t-bg-base)", color: "var(--t-text)", confirmButtonColor: "#8b5cf6" };
 const MISSING = "Para usar cajas, ejecuta en Supabase la migración 20261348_cajas_pedidos.sql.";
 /** Llave para no repetir un cambio (doble toque o reintento). randomUUID no existe fuera de https: se arma una v4. */
-function newKey(): string {
+export function newKey(): string {
   const c = globalThis.crypto as Crypto & { randomUUID?: () => string };
   if (typeof c.randomUUID === "function") return c.randomUUID();
   const b = c.getRandomValues(new Uint8Array(16));
@@ -25,7 +25,7 @@ function newKey(): string {
   const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
-const errText = (e: { message?: string } | null | undefined) => (e && /Could not find the function|schema cache|does not exist/i.test(e.message ?? "") ? MISSING : srError(e));
+export const errText = (e: { message?: string } | null | undefined) => (e && /Could not find the function|schema cache|does not exist/i.test(e.message ?? "") ? MISSING : srError(e));
 
 /** Cajas del pedido, en vivo (el aviso único del panel avisa cuando alguien cambia algo). */
 export function useRequestBoxes(requestId: string | null) {
@@ -577,7 +577,7 @@ function MoveSheet({ from, item, have, boxes, busy, onClose, onMove }: {
 
 export type BoxPrintWhat = "todo" | "cajas" | "sin-caja" | "consolidado" | "etiquetas";
 const PRINT_PREFS = "remhub:cajas:imprimir";
-type PrintPrefs = { formato: "carta" | "pos80" | "pos58"; fotos: boolean; qr: boolean; pagina: boolean; firmas: boolean };
+type PrintPrefs = { formato: "carta" | "pos80" | "pos58" | "guia"; fotos: boolean; qr: boolean; pagina: boolean; firmas: boolean };
 const DEFAULT_PREFS: PrintPrefs = { formato: "carta", fotos: true, qr: true, pagina: false, firmas: true };
 function loadPrefs(): PrintPrefs {
   try { return { ...DEFAULT_PREFS, ...(JSON.parse(window.localStorage.getItem(PRINT_PREFS) ?? "{}") as Partial<PrintPrefs>) }; } catch { return DEFAULT_PREFS; }
@@ -631,8 +631,8 @@ function PrintSheet({ request, boxes, preset, hasUnboxed, onClose }: { request: 
         </div>
       ) : null}
       <p className="mt-4 text-[11px] font-bold uppercase tracking-wide" style={{ color: "var(--t-muted)" }}>Papel</p>
-      <div className="mt-1 grid grid-cols-3 gap-1.5">
-        {([["carta", "Carta"], ["pos80", "Tirilla 80 mm"], ["pos58", "Tirilla 58 mm"]] as const).map(([k, l]) => (
+      <div className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        {([["carta", "Carta"], ["pos80", "Tirilla 80 mm"], ["pos58", "Tirilla 58 mm"], ["guia", "Adhesivo (guía)"]] as const).map(([k, l]) => (
           <button key={k} type="button" onClick={() => set({ formato: k })} className="rounded-xl border px-2 py-2 text-xs font-bold" style={seg(prefs.formato === k)}>{l}</button>
         ))}
       </div>
@@ -642,7 +642,7 @@ function PrintSheet({ request, boxes, preset, hasUnboxed, onClose }: { request: 
         <label className="flex items-center gap-2"><input type="checkbox" checked={prefs.pagina} onChange={(e) => set({ pagina: e.target.checked })} /> Una página por caja</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={prefs.firmas} onChange={(e) => set({ firmas: e.target.checked })} /> Espacio para firmas</label>
       </div>
-      <p className="mt-3 text-[11px]" style={{ color: "var(--t-muted)" }}>Se recuerda en este equipo. Sin costos ni precios: es un documento para mover mercancía.</p>
+      <p className="mt-3 text-[11px]" style={{ color: "var(--t-muted)" }}>{prefs.formato === "guia" ? "Adhesivo: una etiqueta por caja, de la medida que elijas en la hoja (10×15, 10×10 o la tuya); la letra se ajusta sola. " : ""}Se recuerda en este equipo. Sin costos ni precios: es un documento para mover mercancía.</p>
     </SheetFrame>
   );
 }

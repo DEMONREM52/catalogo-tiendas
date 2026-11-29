@@ -8,8 +8,9 @@ import { getDashboardStore } from "@/lib/store-utils";
 import { qrMatrix, qrPath } from "@/lib/labels/codes";
 import { SR_STATUS, type SrDetail, type SrItem } from "@/app/dashboard/pedidos/internos/types";
 import { boxUnits, distribution, distributionText, type SrBox, type SrBoxes } from "@/app/dashboard/pedidos/internos/boxes";
+import { GUIDE_DEFAULT, GUIDE_MAX_H, GUIDE_MAX_W, GUIDE_MIN, GUIDE_PRESETS, clampGuide, guideLayout, loadGuide, saveGuide, type GuidePrefs } from "@/app/dashboard/pedidos/internos/box-print";
 
-type Format = "carta" | "pos80" | "pos58";
+type Format = "carta" | "pos80" | "pos58" | "guia";
 type What = "todo" | "cajas" | "sin-caja" | "consolidado" | "etiquetas";
 
 const dt = (v: string | null | undefined) => (v ? new Date(v).toLocaleString("es-CO", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
@@ -37,7 +38,11 @@ function BoxesPrint() {
   const [boxes, setBoxes] = useState<SrBox[] | null>(null);
   const [store, setStore] = useState<{ name: string; logo_url: string | null } | null>(null);
   const [error, setError] = useState("");
-  const [format, setFormat] = useState<Format>(() => (["carta", "pos80", "pos58"].includes(q.get("formato") ?? "") ? (q.get("formato") as Format) : "carta"));
+  const [format, setFormat] = useState<Format>(() => (["carta", "pos80", "pos58", "guia"].includes(q.get("formato") ?? "") ? (q.get("formato") as Format) : "carta"));
+  // Adhesivo de guía: la medida y lo que lleva los elige cada tienda (se recuerda en este equipo).
+  const [guideSaved] = useState<GuidePrefs | null>(() => (typeof window === "undefined" ? null : loadGuide()));
+  const [guide, setGuideState] = useState<GuidePrefs>(() => guideSaved ?? GUIDE_DEFAULT);
+  const setGuide = (p: Partial<GuidePrefs>) => setGuideState((cur) => { const n = clampGuide({ ...cur, ...p }); saveGuide(n); return n; });
   const what: What = (["todo", "cajas", "sin-caja", "consolidado", "etiquetas"].includes(q.get("que") ?? "") ? q.get("que") : "todo") as What;
   const photos = q.get("fotos") !== "0" && format === "carta";
   const withQr = q.get("qr") !== "0";
@@ -64,10 +69,11 @@ function BoxesPrint() {
   }, [id]);
 
   useEffect(() => {
-    if (!data || !boxes || q.get("auto") !== "1") return;
+    // El adhesivo no se imprime solo la primera vez: antes hay que elegir su medida.
+    if (!data || !boxes || q.get("auto") !== "1" || (format === "guia" && !guideSaved)) return;
     const t = window.setTimeout(() => window.print(), 700);
     return () => window.clearTimeout(t);
-  }, [data, boxes, q]);
+  }, [data, boxes, q, format, guideSaved]);
 
   if (error) return <p style={{ padding: 32, textAlign: "center", fontFamily: "system-ui" }}>🔒 {error}</p>;
   if (!data || !boxes) return <p style={{ padding: 32, textAlign: "center", fontFamily: "system-ui" }}>Preparando el documento…</p>;
@@ -82,7 +88,26 @@ function BoxesPrint() {
   const width = format === "pos58" ? "48mm" : format === "pos80" ? "72mm" : "100%";
   const title = what === "etiquetas" ? "Etiquetas de caja" : what === "consolidado" ? "Consolidado de envío" : what === "sin-caja" ? "Productos sin caja" : "Lista de empaque por cajas";
 
-  const css = `
+  const g = format === "guia" ? guide : null;
+  const css = g ? `
+    @page { size: ${g.w}mm ${g.h}mm; margin: 0; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; background: #e5e7eb; color: #000; font-family: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; }
+    .glabels { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px; }
+    .glabel { width: ${g.w}mm; height: ${g.h}mm; background: #fff; overflow: hidden; display: flex; flex-direction: column; break-after: page; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+    .glabel:last-child { break-after: auto; }
+    .glabel .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 2mm; }
+    .glabel .clip { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; }
+    .glabel table { width: 100%; border-collapse: collapse; }
+    .glabel td { padding: 0.25mm 0; vertical-align: top; border-bottom: 0.2mm solid #cbd5e1; }
+    .toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 10px; background: #111827; color: #fff; font: 600 13px system-ui; }
+    .toolbar a, .toolbar button { color: #fff; background: #374151; border: 0; border-radius: 999px; padding: 6px 12px; text-decoration: none; cursor: pointer; font: inherit; }
+    .toolbar .on { background: #7c3aed; }
+    .toolbar input[type=number] { width: 64px; border-radius: 8px; border: 0; padding: 5px 6px; font: inherit; color: #000; }
+    .toolbar label { display: inline-flex; align-items: center; gap: 4px; }
+    .hint { text-align: center; font: 600 13px system-ui; color: #92400e; background: #fef3c7; padding: 8px; }
+    @media print { body { background: #fff; } .toolbar, .hint { display: none; } .glabels { display: block; padding: 0; } .glabel { box-shadow: none; } }
+  ` : `
     @page { size: ${format === "carta" ? "letter" : `${format === "pos58" ? "58mm" : "80mm"} auto`}; margin: ${format === "carta" ? "12mm" : "2mm 4mm"}; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { margin: 0; background: #e5e7eb; color: #000; font-family: ${pos ? "'Arial Narrow', Arial, sans-serif" : "system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"}; }
@@ -209,6 +234,47 @@ function BoxesPrint() {
     </div>
   ));
 
+  // Adhesivo de guía: una etiqueta por caja, de la medida elegida, con letra que crece o se achica con el papel.
+  const guideLabels = g ? chosen.map((b) => {
+    const L = guideLayout(g.w, g.h, { qr: g.qr, contenido: g.contenido, fragile: b.fragile, logo: g.logo && Boolean(store?.logo_url) });
+    const mm = (v: number) => `${v.toFixed(2)}mm`;
+    const list = b.items.map((x) => ({ it: items.get(x.item_id), qty: x.qty })).filter((x): x is { it: SrItem; qty: number } => Boolean(x.it));
+    const fits = list.length <= L.lines ? list : list.slice(0, Math.max(0, L.lines - 1));
+    const more = list.length - fits.length;
+    return (
+      <div key={b.id} className="glabel" style={{ padding: mm(L.pad), gap: mm(L.u * 1.2) }}>
+        <div className="row">
+          <div style={{ minWidth: 0 }}>
+            {g.logo && store?.logo_url ? <img src={store.logo_url} alt="" style={{ height: mm(L.fs.info * 1.3), width: "auto", objectFit: "contain", display: "block" }} /> : null}
+            <div style={{ fontWeight: 900, fontSize: mm(L.fs.title), lineHeight: 1.05 }}>CAJA {b.number}<span style={{ fontSize: "0.5em" }}> / {totalBoxes}</span></div>
+            {b.name ? <div className="clip" style={{ fontWeight: 800, fontSize: mm(L.fs.info), WebkitLineClamp: 1 }}>{b.name}</div> : null}
+            <div style={{ fontWeight: 800, fontSize: mm(L.fs.info) }}>Pedido interno #{r.number}</div>
+          </div>
+          {g.qr ? <Qr text={boxUrl(b.token)} size={mm(L.qr)} /> : null}
+        </div>
+        <div className="clip" style={{ fontSize: mm(L.fs.to), fontWeight: 900, lineHeight: 1.15, WebkitLineClamp: 2 }}>PARA: {r.from_name}</div>
+        {g.origen ? <div className="clip" style={{ fontSize: mm(L.fs.from), WebkitLineClamp: 1 }}><b>DE:</b> {r.to_name}</div> : null}
+        <div style={{ fontSize: mm(L.fs.info), fontWeight: 700 }}>{b.items.length} ref. · {boxUnits(b)} und.{b.weight_kg != null ? ` · ${String(b.weight_kg).replace(".", ",")} kg` : ""}{b.seal ? ` · Sello ${b.seal}` : ""}</div>
+        {b.fragile ? <div style={{ border: "0.6mm solid #000", textAlign: "center", fontWeight: 900, fontSize: mm(L.fs.to), letterSpacing: 1 }}>⚠️ FRÁGIL</div> : null}
+        {g.contenido && L.lines > 0 ? (
+          <div style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3 }}>
+            <div style={{ fontWeight: 900, borderBottom: "0.3mm solid #000" }}>CONTENIDO</div>
+            <table><tbody>
+              {fits.map(({ it, qty }) => (
+                <tr key={it.id}>
+                  <td style={{ fontWeight: 900, whiteSpace: "nowrap", paddingRight: "1.5mm", width: "1%" }}>{qty} ×</td>
+                  <td><div className="clip" style={{ WebkitLineClamp: 1 }}>{it.name}{it.sku ? ` · ${it.sku}` : ""}</div></td>
+                </tr>
+              ))}
+            </tbody></table>
+            {more > 0 ? <div style={{ fontWeight: 800 }}>…y {more} producto{more === 1 ? "" : "s"} más (lista completa en la hoja carta)</div> : null}
+          </div>
+        ) : <div style={{ flex: 1 }} />}
+        <div style={{ fontSize: mm(L.fs.foot) }}>{store?.name ?? ""} · {dt(b.closed_at ?? b.created_at)} · {b.closed_by_name ?? b.created_by_name ?? ""}</div>
+      </div>
+    );
+  }) : null;
+
   const change = (f: Format) => {
     setFormat(f);
     const u = new URL(window.location.href);
@@ -222,9 +288,24 @@ function BoxesPrint() {
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <div className="toolbar">
         <a href={`/dashboard/pedidos?tab=internos&pedido=${r.id}`}>← Volver al pedido</a>
-        {(["carta", "pos80", "pos58"] as const).map((f) => <button key={f} type="button" className={format === f ? "on" : ""} onClick={() => change(f)}>{f === "carta" ? "Carta" : f === "pos80" ? "Tirilla 80 mm" : "Tirilla 58 mm"}</button>)}
+        {(["carta", "pos80", "pos58", "guia"] as const).map((f) => <button key={f} type="button" className={format === f ? "on" : ""} onClick={() => change(f)}>{f === "carta" ? "Carta" : f === "pos80" ? "Tirilla 80 mm" : f === "pos58" ? "Tirilla 58 mm" : "Adhesivo (guía)"}</button>)}
+        {g ? (
+          <>
+            {GUIDE_PRESETS.map((p) => <button key={p.label} type="button" className={g.w === p.w && g.h === p.h ? "on" : ""} onClick={() => setGuide({ w: p.w, h: p.h })}>{p.label}</button>)}
+            <label>Ancho <input type="number" min={GUIDE_MIN} max={GUIDE_MAX_W} value={g.w} onChange={(e) => setGuide({ w: Number(e.target.value) })} /> mm</label>
+            <label>Alto <input type="number" min={GUIDE_MIN} max={GUIDE_MAX_H} value={g.h} onChange={(e) => setGuide({ h: Number(e.target.value) })} /> mm</label>
+            <label><input type="checkbox" checked={g.contenido} onChange={(e) => setGuide({ contenido: e.target.checked })} /> Contenido</label>
+            <label><input type="checkbox" checked={g.qr} onChange={(e) => setGuide({ qr: e.target.checked })} /> QR</label>
+            <label><input type="checkbox" checked={g.origen} onChange={(e) => setGuide({ origen: e.target.checked })} /> De dónde sale</label>
+            <label><input type="checkbox" checked={g.logo} onChange={(e) => setGuide({ logo: e.target.checked })} /> Logo</label>
+          </>
+        ) : null}
         <button type="button" className="on" onClick={() => window.print()}>🖨️ Imprimir</button>
       </div>
+      {g && !guideSaved ? <div className="hint">Elige la medida de tu adhesivo (o escríbela) y lo que debe llevar; se recuerda en este equipo. En la ventana de impresión usa márgenes «Ninguno» y escala 100 %.</div> : null}
+      {g ? (
+        <div className="glabels">{guideLabels?.length ? guideLabels : <p style={{ padding: 24, background: "#fff" }}>Este pedido no tiene cajas para imprimir.</p>}</div>
+      ) : (
       <div className="sheet">
         <div className="in">
           {what === "etiquetas" ? labels : (
@@ -241,6 +322,7 @@ function BoxesPrint() {
           )}
         </div>
       </div>
+      )}
     </>
   );
 }

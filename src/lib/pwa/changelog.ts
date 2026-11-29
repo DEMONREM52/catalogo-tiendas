@@ -1848,6 +1848,16 @@ export const RELEASES: Release[] = [
       { icon: "📊", text: "Cuántas veces lo escanean" },
     ],
   },
+  {
+    id: 179, date: "2026-11-29", title: "📦 Cajas desde la misma lista de empaque",
+    summary: "En un pedido interno, quien despacha toca el botón naranja, elige los productos en la misma lista y toca «Crear caja». La caja queda arriba como un cuadrito (Caja 1, Caja 2…) y se imprime en carta o en adhesivo de guía. El adhesivo es de la medida que uses (10×15, 10×10 o la que escribas), eliges qué lleva y la letra se ajusta sola.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "☑️", text: "Elige en la misma lista" },
+      { icon: "📦", text: "«Crear caja» y queda arriba" },
+      { icon: "🏷️", text: "Adhesivo de tu medida" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
