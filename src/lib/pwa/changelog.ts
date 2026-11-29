@@ -1868,6 +1868,16 @@ export const RELEASES: Release[] = [
       { icon: "👆", text: "Toca una caja para todo lo demás" },
     ],
   },
+  {
+    id: 181, date: "2026-11-29", title: "🏷️ El adhesivo de la caja lleva toda la lista",
+    summary: "Si el contenido de una caja no cabe en un adhesivo, sigue en el siguiente: ese solo dice «CAJA 1 · 2/2» y el resto de los productos. Nunca se corta la lista, con la medida de adhesivo que uses.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "🏷️", text: "Toda la lista de la caja" },
+      { icon: "➡️", text: "Sigue en otro adhesivo" },
+      { icon: "📦", text: "«CAJA 1 · 2/2»" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

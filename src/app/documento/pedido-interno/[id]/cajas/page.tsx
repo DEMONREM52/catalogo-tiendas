@@ -26,6 +26,16 @@ function Qr({ text, size }: { text: string; size: string }) {
   return <span style={{ display: "inline-block", width: size, height: size, flexShrink: 0 }} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
+/** Encabezado de los adhesivos que siguen: solo «CAJA 1 · 2/3» (y que es continuación). */
+function ContHead({ size, number, page, pages }: { size: number; number: number; page: number; pages: number }) {
+  return (
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "2mm" }}>
+      <span style={{ fontWeight: 900, fontSize: `${(size * 1.1).toFixed(2)}mm`, lineHeight: 1.1 }}>CAJA {number} · {page}/{pages}</span>
+      <span style={{ fontSize: `${(size * 0.45).toFixed(2)}mm`, fontWeight: 700 }}>continuación</span>
+    </div>
+  );
+}
+
 /** Hoja de cajas de un pedido interno (con sesión): contenido de cada caja, lo que va sin caja, consolidado y etiquetas con QR. */
 export default function BoxesPrintPage() {
   return <Suspense fallback={null}><BoxesPrint /></Suspense>;
@@ -71,9 +81,35 @@ function BoxesPrint() {
   useEffect(() => {
     // El adhesivo no se imprime solo la primera vez: antes hay que elegir su medida.
     if (!data || !boxes || q.get("auto") !== "1" || (format === "guia" && !guideSaved)) return;
-    const t = window.setTimeout(() => window.print(), 700);
+    let t = 0;
+    // Espera a que los adhesivos estén medidos y repartidos (un instante).
+    const go = () => { t = window.setTimeout(() => (document.querySelector('[data-measuring="1"]') ? go() : window.print()), 700); };
+    go();
     return () => window.clearTimeout(t);
   }, [data, boxes, q, format, guideSaved]);
+
+  // Adhesivo: se mide en pantalla cuántas líneas del contenido caben en el primer adhesivo de cada caja y en los
+  // siguientes (que solo llevan «CAJA 1 · 2/3»). Lo que no cabe sigue en otro adhesivo: nunca se corta la lista.
+  const [fit, setFit] = useState<{ sig: string; first: Record<string, number>; next: number } | null>(null);
+  useEffect(() => {
+    const root = document.querySelector<HTMLElement>('.glabels[data-measuring="1"]');
+    if (!root) return;
+    const sig = root.dataset.sig ?? "";
+    if (fit?.sig === sig) return;
+    const raf = window.requestAnimationFrame(() => {
+      const h = (el: Element | null | undefined) => (el ? el.getBoundingClientRect().height : 0);
+      const rowH = h(root.querySelector("[data-row]"));
+      const room = (el: Element) => h(el) - h(el.querySelector("[data-list-title]"));
+      const first: Record<string, number> = {};
+      root.querySelectorAll<HTMLElement>("[data-list]").forEach((el) => {
+        first[el.dataset.list ?? ""] = rowH > 0 ? Math.max(0, Math.floor((room(el) + 0.5) / rowH)) : 0;
+      });
+      const probe = root.querySelector("[data-probe-list]");
+      const next = rowH > 0 && probe ? Math.max(1, Math.floor((room(probe) + 0.5) / rowH)) : 1;
+      setFit({ sig, first, next });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  });
 
   if (error) return <p style={{ padding: 32, textAlign: "center", fontFamily: "system-ui" }}>🔒 {error}</p>;
   if (!data || !boxes) return <p style={{ padding: 32, textAlign: "center", fontFamily: "system-ui" }}>Preparando el documento…</p>;
@@ -234,14 +270,32 @@ function BoxesPrint() {
     </div>
   ));
 
-  // Adhesivo de guía: una etiqueta por caja, de la medida elegida, con letra que crece o se achica con el papel.
-  const guideLabels = g ? chosen.map((b) => {
+  // Adhesivo de guía: una etiqueta por caja (y las que hagan falta para el contenido), de la medida elegida,
+  // con letra que crece o se achica con el papel.
+  const mm = (v: number) => `${v.toFixed(2)}mm`;
+  const guideSig = g ? [g.w, g.h, g.qr, g.logo, g.origen, g.contenido, store?.logo_url ?? "", ...chosen.map((b) => `${b.id}:${b.items.length}:${b.name ?? ""}:${b.fragile}:${b.weight_kg ?? ""}:${b.seal ?? ""}`)].join("|") : "";
+  const measuring = Boolean(g?.contenido) && fit?.sig !== guideSig;
+  const rowsOf = (list: Array<{ it: SrItem; qty: number }>) => (
+    <table><tbody>
+      {list.map(({ it, qty }) => (
+        <tr key={it.id} data-row="">
+          <td style={{ fontWeight: 900, whiteSpace: "nowrap", paddingRight: "1.5mm", width: "1%" }}>{qty} ×</td>
+          <td><div className="clip" style={{ WebkitLineClamp: 1 }}>{it.name}{it.sku ? ` · ${it.sku}` : ""}</div></td>
+        </tr>
+      ))}
+    </tbody></table>
+  );
+  const guideLabels = g ? chosen.flatMap((b) => {
     const L = guideLayout(g.w, g.h, { qr: g.qr, contenido: g.contenido, fragile: b.fragile, logo: g.logo && Boolean(store?.logo_url) });
-    const mm = (v: number) => `${v.toFixed(2)}mm`;
     const list = b.items.map((x) => ({ it: items.get(x.item_id), qty: x.qty })).filter((x): x is { it: SrItem; qty: number } => Boolean(x.it));
-    const fits = list.length <= L.lines ? list : list.slice(0, Math.max(0, L.lines - 1));
-    const more = list.length - fits.length;
-    return (
+    // Mientras se mide, el primer adhesivo lleva toda la lista (se recorta); después, lo que cabe y el resto sigue.
+    const capFirst = measuring ? list.length : Math.min(list.length, fit?.first[b.id] ?? list.length);
+    const capNext = Math.max(1, fit?.next ?? 1);
+    const rest = g.contenido ? list.slice(capFirst) : [];
+    const chunks: Array<typeof list> = [];
+    for (let i = 0; i < rest.length; i += capNext) chunks.push(rest.slice(i, i + capNext));
+    const pages = 1 + chunks.length;
+    const firstPage = (
       <div key={b.id} className="glabel" style={{ padding: mm(L.pad), gap: mm(L.u * 1.2) }}>
         <div className="row">
           <div style={{ minWidth: 0 }}>
@@ -256,24 +310,35 @@ function BoxesPrint() {
         {g.origen ? <div className="clip" style={{ fontSize: mm(L.fs.from), WebkitLineClamp: 1 }}><b>DE:</b> {r.to_name}</div> : null}
         <div style={{ fontSize: mm(L.fs.info), fontWeight: 700 }}>{b.items.length} ref. · {boxUnits(b)} und.{b.weight_kg != null ? ` · ${String(b.weight_kg).replace(".", ",")} kg` : ""}{b.seal ? ` · Sello ${b.seal}` : ""}</div>
         {b.fragile ? <div style={{ border: "0.6mm solid #000", textAlign: "center", fontWeight: 900, fontSize: mm(L.fs.to), letterSpacing: 1 }}>⚠️ FRÁGIL</div> : null}
-        {g.contenido && L.lines > 0 ? (
-          <div style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3 }}>
-            <div style={{ fontWeight: 900, borderBottom: "0.3mm solid #000" }}>CONTENIDO</div>
-            <table><tbody>
-              {fits.map(({ it, qty }) => (
-                <tr key={it.id}>
-                  <td style={{ fontWeight: 900, whiteSpace: "nowrap", paddingRight: "1.5mm", width: "1%" }}>{qty} ×</td>
-                  <td><div className="clip" style={{ WebkitLineClamp: 1 }}>{it.name}{it.sku ? ` · ${it.sku}` : ""}</div></td>
-                </tr>
-              ))}
-            </tbody></table>
-            {more > 0 ? <div style={{ fontWeight: 800 }}>…y {more} producto{more === 1 ? "" : "s"} más (lista completa en la hoja carta)</div> : null}
+        {g.contenido ? (
+          <div data-list={b.id} style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3 }}>
+            <div data-list-title="" style={{ fontWeight: 900, borderBottom: "0.3mm solid #000" }}>
+              CONTENIDO{pages > 1 ? ` · ${pages > 1 && capFirst === 0 ? "sigue en el siguiente adhesivo" : `1/${pages}`}` : ""}
+            </div>
+            {rowsOf(list.slice(0, capFirst))}
           </div>
         ) : <div style={{ flex: 1 }} />}
         <div style={{ fontSize: mm(L.fs.foot) }}>{store?.name ?? ""} · {dt(b.closed_at ?? b.created_at)} · {b.closed_by_name ?? b.created_by_name ?? ""}</div>
       </div>
     );
+    // Los que siguen: solo «CAJA 1 · 2/3» y el resto de la lista.
+    return [firstPage, ...chunks.map((chunk, k) => (
+      <div key={`${b.id}:${k + 2}`} className="glabel" style={{ padding: mm(L.pad), gap: mm(L.u * 1.2) }}>
+        <ContHead size={L.fs.to} number={b.number} page={k + 2} pages={pages} />
+        <div style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3, borderTop: "0.3mm solid #000" }}>{rowsOf(chunk)}</div>
+      </div>
+    ))];
   }) : null;
+  // Adhesivo de muestra (invisible) para medir cuánto cabe en los que siguen.
+  const probe = g?.contenido && measuring ? (() => {
+    const L = guideLayout(g.w, g.h, { qr: g.qr, contenido: true, fragile: false, logo: false });
+    return (
+      <div className="glabel" aria-hidden style={{ padding: mm(L.pad), gap: mm(L.u * 1.2), position: "absolute", left: -10000, top: 0, visibility: "hidden" }}>
+        <ContHead size={L.fs.to} number={1} page={2} pages={2} />
+        <div data-probe-list="" style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3, borderTop: "0.3mm solid #000" }} />
+      </div>
+    );
+  })() : null;
 
   const change = (f: Format) => {
     setFormat(f);
@@ -304,7 +369,10 @@ function BoxesPrint() {
       </div>
       {g && !guideSaved ? <div className="hint">Elige la medida de tu adhesivo (o escríbela) y lo que debe llevar; se recuerda en este equipo. En la ventana de impresión usa márgenes «Ninguno» y escala 100 %.</div> : null}
       {g ? (
-        <div className="glabels">{guideLabels?.length ? guideLabels : <p style={{ padding: 24, background: "#fff" }}>Este pedido no tiene cajas para imprimir.</p>}</div>
+        <div className="glabels" data-measuring={measuring ? "1" : "0"} data-sig={guideSig} style={{ position: "relative" }}>
+          {guideLabels?.length ? guideLabels : <p style={{ padding: 24, background: "#fff" }}>Este pedido no tiene cajas para imprimir.</p>}
+          {probe}
+        </div>
       ) : (
       <div className="sheet">
         <div className="in">
