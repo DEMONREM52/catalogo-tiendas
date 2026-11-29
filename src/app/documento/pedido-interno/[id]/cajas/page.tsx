@@ -256,7 +256,7 @@ function BoxesPrint() {
     <div key={b.id} className="label">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
         <div>
-          <div style={{ fontWeight: 900, fontSize: pos ? 22 : 44, lineHeight: 1 }}>CAJA {b.number}<span style={{ fontSize: "0.5em" }}> / {totalBoxes}</span></div>
+          <div style={{ fontWeight: 900, fontSize: pos ? 22 : 44, lineHeight: 1 }}>CAJA {b.number}{totalBoxes > 1 ? <span style={{ fontSize: "0.45em" }}> de {totalBoxes}</span> : null}</div>
           {b.name ? <div style={{ fontWeight: 800, fontSize: pos ? 13 : 20 }}>{b.name}</div> : null}
           <div style={{ fontWeight: 800, fontSize: pos ? 12 : 16, marginTop: 4 }}>Pedido interno #{r.number}</div>
         </div>
@@ -289,6 +289,7 @@ function BoxesPrint() {
     const L = guideLayout(g.w, g.h, { qr: g.qr, contenido: g.contenido, fragile: b.fragile, logo: g.logo && Boolean(store?.logo_url) });
     const list = b.items.map((x) => ({ it: items.get(x.item_id), qty: x.qty })).filter((x): x is { it: SrItem; qty: number } => Boolean(x.it));
     // Mientras se mide, el primer adhesivo lleva toda la lista (se recorta); después, lo que cabe y el resto sigue.
+    // Se mide con «· 1/2» junto a CAJA (por si ocupa otra línea): así lo que cabe nunca queda cortado.
     const capFirst = measuring ? list.length : Math.min(list.length, fit?.first[b.id] ?? list.length);
     const capNext = Math.max(1, fit?.next ?? 1);
     const rest = g.contenido ? list.slice(capFirst) : [];
@@ -300,9 +301,9 @@ function BoxesPrint() {
         <div className="row">
           <div style={{ minWidth: 0 }}>
             {g.logo && store?.logo_url ? <img src={store.logo_url} alt="" style={{ height: mm(L.fs.info * 1.3), width: "auto", objectFit: "contain", display: "block" }} /> : null}
-            <div style={{ fontWeight: 900, fontSize: mm(L.fs.title), lineHeight: 1.05 }}>CAJA {b.number}<span style={{ fontSize: "0.5em" }}> / {totalBoxes}</span></div>
+            <div style={{ fontWeight: 900, fontSize: mm(L.fs.title), lineHeight: 1.05 }}>CAJA {b.number}{pages > 1 || measuring ? <span style={{ fontSize: "0.6em", whiteSpace: "nowrap" }}> · 1/{measuring ? 2 : pages}</span> : null}</div>
             {b.name ? <div className="clip" style={{ fontWeight: 800, fontSize: mm(L.fs.info), WebkitLineClamp: 1 }}>{b.name}</div> : null}
-            <div style={{ fontWeight: 800, fontSize: mm(L.fs.info) }}>Pedido interno #{r.number}</div>
+            <div style={{ fontWeight: 800, fontSize: mm(L.fs.info) }}>Pedido interno #{r.number}{totalBoxes > 1 ? ` · caja ${b.number} de ${totalBoxes}` : ""}</div>
           </div>
           {g.qr ? <Qr text={boxUrl(b.token)} size={mm(L.qr)} /> : null}
         </div>
@@ -313,7 +314,7 @@ function BoxesPrint() {
         {g.contenido ? (
           <div data-list={b.id} style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3 }}>
             <div data-list-title="" style={{ fontWeight: 900, borderBottom: "0.3mm solid #000" }}>
-              CONTENIDO{pages > 1 ? ` · ${pages > 1 && capFirst === 0 ? "sigue en el siguiente adhesivo" : `1/${pages}`}` : ""}
+              CONTENIDO{pages > 1 && capFirst === 0 ? " · sigue en el siguiente adhesivo" : ""}
             </div>
             {rowsOf(list.slice(0, capFirst))}
           </div>
