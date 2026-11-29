@@ -46,6 +46,11 @@ export function ScanButton({ onCode, className = "", style, title = "Escanear c�
       return onCode(p.sku || p.name);
     }
     if (r.kind === "transfer") return void window.open(`/traslado/${encodeURIComponent(r.token)}`, "_blank", "noopener");
+    // QR inteligente de una etiqueta: se usa su código, solo si el QR es de esta tienda.
+    if (r.qrKey) {
+      const { qrKeyAllowed } = await import("@/lib/scan/qr-keys");
+      if (!qrKeyAllowed(r.qrKey)) return void Swal.fire({ icon: "info", title: "Ese QR es de otra tienda", text: "La etiqueta no es de esta tienda: no se busca aquí.", background: "var(--t-bg-base)", color: "var(--t-text)" });
+    }
     onCode(r.code);
   }
 

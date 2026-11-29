@@ -6,12 +6,14 @@
  *  · Un enlace de RemHub se reconoce por su ruta (caja de un pedido, ficha de producto), sin consultar la dirección.
  *  · Un enlace de otro sitio NO se abre: se muestra como texto.
  */
+import { parseSmartQr } from "./smart-qr";
+
 export type ScanResult =
   | { kind: "box"; token: string; raw: string }
   | { kind: "product"; id: string; raw: string }
   | { kind: "transfer"; token: string; raw: string }
   | { kind: "url"; url: string; raw: string }
-  | { kind: "code"; code: string; raw: string }
+  | { kind: "code"; code: string; raw: string; qrKey?: string }
   | { kind: "empty"; raw: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,6 +30,9 @@ export function parseScan(input: string, opts: { hosts?: string[] } = {}): ScanR
   // Lo que agrega el lector (Enter, Tab, espacios a los lados). Los espacios del medio se respetan.
   const text = raw.replace(/^[\s\u0000-\u001f]+|[\s\u0000-\u001f]+$/g, "");
   if (!text) return { kind: "empty", raw };
+  // QR inteligente de las etiquetas (remhub.co/q/LLAVE/CÓDIGO): el código, también si el teclado lo cambió.
+  const smart = parseSmartQr(text);
+  if (smart) return { kind: "code", code: smart.code, raw, qrKey: smart.key };
   if (/^https?:\/\//i.test(text)) {
     let u: URL;
     try { u = new URL(text); } catch { return { kind: "code", code: text, raw }; }

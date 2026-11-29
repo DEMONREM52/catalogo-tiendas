@@ -11,6 +11,7 @@ import { supabaseLazy } from "@/lib/supabase/lazy";
 import { startPoll } from "@/lib/net/poll";
 import { useSearchValue } from "@/lib/search-timing";
 import { matchScan, parseScan } from "@/lib/scan/parse";
+import { SmartQrBridge } from "@/components/scan/SmartQrBridge";
 import { MatchToggle, matchHint, notFoundText, useScanMatch } from "@/components/scan/MatchToggle";
 
 // La cámara y SweetAlert solo se cargan si se usan (página pública: lo mínimo de entrada).
@@ -240,6 +241,7 @@ function GuestRoom({ token, session, onLeave }: { token: string; session: Sessio
   const lines = (room?.lines ?? []).filter((l) => filter === "all" || l.mine !== null);
   return (
     <>
+      <SmartQrBridge />
       <header className="rounded-3xl border p-4" style={card}>
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">

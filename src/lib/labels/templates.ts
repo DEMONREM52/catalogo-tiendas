@@ -58,6 +58,17 @@ export function builtinTemplates(w: number, h: number): LabelTemplate[] {
       newText({ id: "nombre", name: "Nombre", x: pad, y: r(h * 0.6), w: iw, h: r(h * 0.24), content: "{nombre}", size: 8, minSize: 4.5, maxLines: 2 }),
       newText({ id: "ref", name: "Referencia", x: pad, y: r(h * 0.84), w: iw, h: r(h * 0.14), content: "{referencia|codigo}", size: 7, minSize: 4.5, maxLines: 1, bold: false }),
     ]),
+    // QR inteligente (20261357): el cliente ve el producto con el precio del punto; el lector de RemHub lee el código.
+    make("qr-inteligente", "QR inteligente con nombre, referencia y precio", "QR", [
+      newText({ id: "nombre", name: "Nombre", x: pad, y: r(h * 0.02), w: iw, h: r(h * 0.15), content: "{nombre}", size: 8, minSize: 4.5, maxLines: 1 }),
+      newQr({ id: "qr", x: pad, y: r(h * 0.18), w: iw, h: r(h * 0.47), content: "{qr_inteligente}" }),
+      newText({ id: "ref", name: "Referencia", x: pad, y: r(h * 0.66), w: iw, h: r(h * 0.16), content: "REF. {referencia|numero}", size: 8, minSize: 4.5, maxLines: 1 }),
+      newText({ id: "precio", name: "Precio", x: pad, y: r(h * 0.82), w: iw, h: r(h * 0.17), content: "{precio}", size: 9, minSize: 5, maxLines: 1 }),
+    ]),
+    make("qr-inteligente-ref", "QR inteligente con referencia", "QR", [
+      newQr({ id: "qr", x: pad, y: pad, w: iw, h: r(h * 0.66), content: "{qr_inteligente}" }),
+      newText({ id: "ref", name: "Referencia", x: pad, y: r(h * 0.7), w: iw, h: r(h * 0.27), content: "{referencia|numero}", size: 11, minSize: 5, maxLines: 1 }),
+    ]),
     make("barras-ref", "Código de barras con referencia", "Barras", [
       newBarcode({ id: "barras", x: pad, y: pad, w: iw, h: r(h * 0.62), content: "{codigo}" }),
       newText({ id: "ref", name: "Referencia", x: pad, y: r(h * 0.68), w: iw, h: r(h * 0.28), content: "{referencia|codigo}", size: 10, minSize: 5, maxLines: 1 }),

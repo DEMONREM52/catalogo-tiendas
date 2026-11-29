@@ -1838,6 +1838,16 @@ export const RELEASES: Release[] = [
       { icon: "🔁", text: "Igual en todas las pantallas" },
     ],
   },
+  {
+    id: 178, date: "2026-11-29", title: "📱 QR inteligente: el cliente ve el producto y RemHub lee el código",
+    summary: "Nueva plantilla de etiqueta con un QR que sirve para dos cosas. Si el cliente lo escanea con su celular, ve el producto con el precio y las existencias del punto (Zamora, Cisneros…) y su WhatsApp; si está agotado o ya no se vende, ve productos parecidos. Si lo lee el lector de RemHub, queda solo el código para vender, contar o trasladar. En «Escaneos» ves cuántas veces lo escanean, por producto y punto.",
+    paths: ["/dashboard/etiquetas"],
+    demo: [
+      { icon: "📱", text: "El cliente ve el precio de su punto" },
+      { icon: "🔫", text: "El lector toma solo el código" },
+      { icon: "📊", text: "Cuántas veces lo escanean" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

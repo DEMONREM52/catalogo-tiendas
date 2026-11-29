@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { History, LayoutTemplate, Printer, Settings2 } from "lucide-react";
+import { History, LayoutTemplate, Printer, QrCode, Settings2 } from "lucide-react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { getDashboardStore, type DashboardStore } from "@/lib/store-utils";
@@ -21,9 +21,10 @@ import { TemplatesPanel } from "./TemplatesPanel";
 import { loadLabelProducts, loadSourceLines } from "./products";
 
 const Designer = dynamic(() => import("./Designer"), { ssr: false, loading: () => <div className="fixed inset-0 z-110 grid place-items-center" style={{ background: "var(--t-bg-base)" }}>Abriendo el diseñador…</div> });
+const ScanReport = dynamic(() => import("./ScanReport"), { ssr: false });
 const SUBDOMAINS = process.env.NEXT_PUBLIC_STORE_SUBDOMAINS === "1";
 const swal = { background: "var(--t-bg-base)", color: "var(--t-text)", confirmButtonColor: "#8b5cf6" };
-type Tab = "imprimir" | "plantillas" | "impresoras" | "historial";
+type Tab = "imprimir" | "plantillas" | "impresoras" | "historial" | "escaneos";
 
 /**
  * RemHub Label Studio: imprimir etiquetas (QR, código de barras, nombre, referencia, precio…) en cualquier papel,
@@ -36,6 +37,10 @@ export default function LabelStudioPage() {
   const [fatal, setFatal] = useState<string | null>(null);
   const canEdit = useCan("products");
   const canInventory = useCan("inventory");
+  // Informe de escaneos del QR inteligente (mismos permisos que la función de la base).
+  const canProductsView = useCan("products_view");
+  const canProfitView = useCan("profit_view");
+  const canScans = canProductsView || canEdit || canInventory || canProfitView;
   const lib = useLabelLibrary(store?.id ?? null);
   const [tab, setTab] = useState<Tab>("imprimir");
   const [prefs, setPrefs] = useState<ReturnType<typeof readPrefs>>({});
@@ -61,7 +66,7 @@ export default function LabelStudioPage() {
       .then(({ data }) => setPoints((data ?? []) as Array<{ id: string; name: string }>));
     const params = new URLSearchParams(window.location.search);
     const tb = params.get("tab");
-    if (tb === "plantillas" || tb === "impresoras" || tb === "historial") window.setTimeout(() => setTab(tb), 0);
+    if (tb === "plantillas" || tb === "impresoras" || tb === "historial" || tb === "escaneos") window.setTimeout(() => setTab(tb), 0);
     const productos = params.get("productos");
     const ingreso = params.get("ingreso");
     const traslado = params.get("traslado");
@@ -113,7 +118,8 @@ export default function LabelStudioPage() {
     const p = (await loadLabelProducts([id])).get(id);
     if (!p) return;
     setSample({
-      data: productLabelData(p, { store: store.name, whatsapp: store.whatsapp, productUrl: p.active ? storeShareUrl(store.slug, `/producto/${p.id}`, SUBDOMAINS) : "", level: prefs.level ?? 3, seq: 1 }),
+      // El QR inteligente de muestra lleva una llave de ejemplo (al imprimir va la del punto).
+      data: { ...productLabelData(p, { store: store.name, whatsapp: store.whatsapp, productUrl: p.active ? storeShareUrl(store.slug, `/producto/${p.id}`, SUBDOMAINS) : "", level: prefs.level ?? 3, seq: 1 }), qr_inteligente: SAMPLE_DATA.qr_inteligente },
       images: { logo: store.logo_url, foto: p.image_url }, label: p.name,
     });
   }
@@ -148,7 +154,10 @@ export default function LabelStudioPage() {
         { value: "plantillas", label: "Plantillas", icon: <LayoutTemplate size={15} />, badge: saved.length || null },
         { value: "impresoras", label: "Impresoras", icon: <Settings2 size={15} /> },
         { value: "historial", label: "Historial", icon: <History size={15} />, hidden: lib.missing },
+        { value: "escaneos", label: "Escaneos", icon: <QrCode size={15} />, hidden: !canScans },
       ]} />
+
+      {tab === "escaneos" && canScans ? <ScanReport storeId={store.id} /> : null}
 
       {tab === "imprimir" ? (
         <PrintPanel

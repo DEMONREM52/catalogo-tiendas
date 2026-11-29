@@ -7,6 +7,8 @@
  *  - «{campo|"texto"}» usa el texto entre comillas si el campo está vacío.
  *  - Lo que no está entre llaves sale tal cual. «{{» y «}}» escriben una llave.
  */
+import { PRODUCTION_ORIGIN } from "@/lib/share/origin";
+import { smartQrUrl } from "@/lib/scan/smart-qr";
 
 export type LabelData = Record<string, string>;
 
@@ -32,6 +34,7 @@ export const VARIABLES: VariableDef[] = [
   { key: "whatsapp", label: "WhatsApp de la tienda", group: "Tienda", sample: "300 123 4567" },
   { key: "url_producto", label: "Enlace del producto en el catálogo", group: "Enlaces", sample: "https://remhub.co/lavitrina/producto/529" },
   { key: "url_whatsapp", label: "Enlace a WhatsApp de la tienda", group: "Enlaces", sample: "https://wa.me/573001234567" },
+  { key: "qr_inteligente", label: "QR inteligente: el cliente ve el producto con el precio del punto; el lector de RemHub lee el código", group: "Enlaces", sample: "https://remhub.co/q/ZM4K7/RV1359" },
   { key: "fecha", label: "Fecha de hoy (DD/MM/AAAA)", group: "Otros", sample: "27/11/2026" },
   { key: "consecutivo", label: "Consecutivo de la etiqueta (1, 2, 3…)", group: "Otros", sample: "1" },
 ];
@@ -116,7 +119,7 @@ export type ProductForLabel = {
 };
 
 /** Los datos de un producto para sus etiquetas (sin costos: las etiquetas son públicas). */
-export function productLabelData(p: ProductForLabel, ctx: { store: string; point?: string; whatsapp?: string; productUrl?: string; level: number; today?: Date; seq?: number }): LabelData {
+export function productLabelData(p: ProductForLabel, ctx: { store: string; point?: string; whatsapp?: string; productUrl?: string; qrKey?: string | null; level: number; today?: Date; seq?: number }): LabelData {
   const prices = p.prices.map((v) => fmtLabelMoney(v));
   const sku = (p.sku ?? "").trim();
   const barcode = (p.barcode ?? "").trim();
@@ -135,6 +138,8 @@ export function productLabelData(p: ProductForLabel, ctx: { store: string; point
     whatsapp: ctx.whatsapp ?? "",
     url_producto: ctx.productUrl ?? "",
     url_whatsapp: whatsappUrl(ctx.whatsapp),
+    // QR inteligente (20261357): la llave del punto + el código (o el N.º si no tiene código).
+    qr_inteligente: ctx.qrKey ? smartQrUrl(PRODUCTION_ORIGIN, ctx.qrKey, sku || (p.product_no ? String(p.product_no) : "")) : "",
     fecha: fmtLabelDate(ctx.today ?? new Date()),
     consecutivo: ctx.seq ? String(ctx.seq) : "",
   };

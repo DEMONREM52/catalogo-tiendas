@@ -49,6 +49,18 @@ export async function loadPointPrices(storeId: string, pointId: string): Promise
   return out;
 }
 
+/** Llave del QR inteligente del punto (o «sin punto»): se crea sola la primera vez (20261357). */
+export type QrKeyInfo = { key: string; has_rules: boolean; catalog: { slug: string; name: string; level: number } | null; retail: boolean } | { key: null; message: string };
+export async function loadQrKey(storeId: string, pointId: string | null): Promise<QrKeyInfo> {
+  const { data, error } = await supabaseBrowser().rpc("erp_qr_key", { p_store: storeId, p_point: pointId || null });
+  if (error) {
+    return { key: null, message: /Could not find the function|schema cache/i.test(error.message) ? "Falta correr la migración 20261357_qr_inteligente.sql en Supabase." : error.message };
+  }
+  const r = data as { ok?: boolean; key?: string; message?: string; has_rules?: boolean; catalog?: { slug: string; name: string; level: number } | null; retail?: boolean } | null;
+  if (!r?.ok || !r.key) return { key: null, message: r?.message ?? "No se pudo preparar el QR." };
+  return { key: r.key, has_rules: Boolean(r.has_rules), catalog: r.catalog ?? null, retail: r.retail !== false };
+}
+
 /** Productos y unidades de una factura de compra o de un traslado (para etiquetar lo que llegó). */
 export async function loadSourceLines(kind: "ingreso" | "traslado", id: string): Promise<{ lines: LabelLine[]; point: string | null; label: string }> {
   const sb = supabaseBrowser();

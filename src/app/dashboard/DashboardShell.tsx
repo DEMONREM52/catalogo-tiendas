@@ -27,6 +27,7 @@ import { useNicknameUpdates } from "./Nickname";
 import { StockRequestWatcher } from "./pedidos/internos/StockRequestWatcher";
 import { DmWatcher } from "./mensajes/DmWatcher";
 import { ImageIndexer } from "./ImageIndexer";
+import { SmartQrBridge } from "@/components/scan/SmartQrBridge";
 import { InventoryAlertWatcher } from "./inventario/InventoryAlertWatcher";
 import { PayablesAlertWatcher } from "./inventario/PayablesAlertWatcher";
 import { InternalCreditAlertWatcher } from "./inventario/InternalCreditAlertWatcher";
@@ -1003,6 +1004,8 @@ export default function DashboardShell({
             {role === "store" && store?.id ? <HelpButton storeName={store.name} userName={displayName || email} /> : null}
             {role === "store" && store?.id ? <GuidedTourHost /> : null}
             {role === "store" && store?.id ? <OfflineSync storeId={store.id} /> : null}
+            {/* QR inteligente de las etiquetas: el lector deja solo el código en cualquier buscador. */}
+            {role === "store" && store?.id ? <SmartQrBridge storeId={store.id} /> : null}
             {role === "store" && store?.id ? <BirthdayHub storeId={store.id} /> : null}
             {role === "store" ? <NotificationBell storeId={store?.id} /> : null}
             {/* Si un administrador cambia sus permisos, el usuario lo ve al instante y actualiza la página. */}

@@ -710,7 +710,7 @@ function TextProps({ el, sample, onPatch }: { el: TextElement; sample: LabelData
 
 const QR_PRESETS: Array<[string, string]> = [
   ["Código", "{codigo}"], ["Referencia", "{referencia}"], ["Nombre + referencia", "{nombre} {referencia}"],
-  ["Enlace al catálogo", "{url_producto}"], ["WhatsApp de la tienda", "{url_whatsapp}"],
+  ["QR inteligente (punto)", "{qr_inteligente}"], ["Enlace al catálogo", "{url_producto}"], ["WhatsApp de la tienda", "{url_whatsapp}"],
 ];
 
 function QrProps({ el, sample, dpi, onPatch }: { el: QrElement; sample: LabelData; dpi: number; onPatch: (p: Partial<QrElement>, k?: string) => void }) {

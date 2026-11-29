@@ -24,7 +24,8 @@ import { useErpFinderSource } from "../useErpFinder";
 import { Button, inputCls, inputStyle } from "../fiscal/ui";
 import { IssueList, PageSvg, segBtn } from "./parts";
 import { SeparatorPanel, loadSeparators, saveSeparators } from "./SeparatorPanel";
-import { loadLabelProducts, loadPointPrices, type LabelLine, type LabelProduct } from "./products";
+import { loadLabelProducts, loadPointPrices, loadQrKey, type LabelLine, type LabelProduct, type QrKeyInfo } from "./products";
+import { rememberQrKey } from "@/lib/scan/qr-keys";
 
 const SUBDOMAINS = process.env.NEXT_PUBLIC_STORE_SUBDOMAINS === "1";
 const MAX_LABELS = 5000;
@@ -100,10 +101,26 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
   const pointName = points.find((p) => p.id === point)?.name ?? "";
   const codesReady = useBwipReady(template.design);
   const usesSeq = useMemo(() => template.design.elements.some((e) => "content" in e && tokensIn(e.content).includes("consecutivo")), [template]);
+  // QR inteligente: la llave del punto se pide solo si la plantilla la usa (y se crea la primera vez).
+  const usesQr = useMemo(() => template.design.elements.some((e) => "content" in e && tokensIn(e.content).includes("qr_inteligente")), [template]);
+  const [qr, setQr] = useState<{ for: string; info: QrKeyInfo } | null>(null);
+  const qrFor = `${store.id}:${point}`;
+  useEffect(() => {
+    if (!usesQr || qr?.for === qrFor) return;
+    let alive = true;
+    void loadQrKey(store.id, point || null).then((info) => {
+      if (!alive) return;
+      if (info.key) rememberQrKey(store.id, info.key);
+      setQr({ for: qrFor, info });
+    });
+    return () => { alive = false; };
+  }, [usesQr, qrFor, qr?.for, store.id, point]);
+  const qrInfo = qr?.for === qrFor ? qr.info : null;
+  const qrKey = qrInfo?.key ?? null;
   const dataFor = useCallback((p: LabelProduct, seq?: number): LabelData => productLabelData(
     { ...p, prices: pointPrices?.get(p.id) ?? p.prices },
-    { store: store.name, point: pointName, whatsapp: store.whatsapp, productUrl: p.active ? storeShareUrl(store.slug, `/producto/${p.id}`, SUBDOMAINS) : "", level, seq },
-  ), [pointPrices, store, pointName, level]);
+    { store: store.name, point: pointName, whatsapp: store.whatsapp, productUrl: p.active ? storeShareUrl(store.slug, `/producto/${p.id}`, SUBDOMAINS) : "", qrKey, level, seq },
+  ), [pointPrices, store, pointName, level, qrKey]);
 
   const ready = useMemo(() => lines.filter((l) => products.has(l.product_id)), [lines, products]);
   const total = ready.reduce((s, l) => s + l.qty, 0);
@@ -167,7 +184,7 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
   const empty = pages.length * perPage(profile) - jobLabels.length;
 
   // «Imprimir de una vez»: cuando los productos y los precios del punto están cargados, se imprime una sola vez.
-  const allLoaded = lines.length > 0 && ready.length === lines.length && (!point || pointPrices !== null);
+  const allLoaded = lines.length > 0 && ready.length === lines.length && (!point || pointPrices !== null) && (!usesQr || qrInfo !== null);
   useEffect(() => {
     // Solo con la lista que llegó en el enlace (no con productos que ya estaban).
     if (!seed?.auto || autoDone.current === seed.key || lines !== seed.lines || !allLoaded || !jobLabels.length) return;
@@ -354,6 +371,7 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
             </div>
           </div>
         </div>
+        <PriceQrNotes point={pointName} pointPrices={point ? pointPrices : null} usesQr={usesQr} qr={qrInfo} level={level} />
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-bold">Empezar en la posición</span>
           {Array.from({ length: Math.min(perPage(profile), 12) }, (_, i) => (
@@ -377,7 +395,7 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
             {empty > 0 && jobLabels.length ? <> · {empty} posición{empty === 1 ? "" : "es"} vacía{empty === 1 ? "" : "s"}</> : null}
             {total > MAX_LABELS ? <span className="text-amber-500"> · máximo {MAX_LABELS.toLocaleString("es-CO")} por trabajo</span> : null}
           </span>
-          <Button variant="primary" icon={busy ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />} disabled={busy || !jobLabels.length || errors.length > 0} onClick={() => void print()}>
+          <Button variant="primary" icon={busy ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />} disabled={busy || !jobLabels.length || errors.length > 0 || (usesQr && !qrKey)} onClick={() => void print()}>
             Imprimir {productLabels ? productLabels.toLocaleString("es-CO") : ""}
           </Button>
         </div>
@@ -408,6 +426,46 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
           {lines.length ? <> · <a className="underline" href={`/documento/etiquetas?productos=${lines.map((l) => l.product_id).join(",")}`} target="_blank" rel="noreferrer">Etiquetas para térmica de tirilla (ESC/POS)</a></> : null}
         </p>
       </section>
+    </div>
+  );
+}
+
+/**
+ * Avisos de precios y QR por punto: así la etiqueta y lo que ve el cliente al escanear dicen lo mismo.
+ * Sin reglas de precio en el punto sale el precio general; sin catálogo público del punto el QR muestra
+ * el catálogo general.
+ */
+function PriceQrNotes({ point, pointPrices, usesQr, qr, level }: {
+  point: string;
+  pointPrices: Map<string, number[]> | null;
+  usesQr: boolean;
+  qr: QrKeyInfo | null;
+  level: number;
+}) {
+  const notes: Array<{ tone: "warn" | "info"; text: React.ReactNode }> = [];
+  if (point && pointPrices && pointPrices.size === 0) {
+    notes.push({ tone: "warn", text: <><b>{point}</b> no tiene precios propios: las etiquetas salen con el precio general. Ponlos en Rentabilidad → Reglas de precio por punto.</> });
+  }
+  if (usesQr && qr && qr.key === null) notes.push({ tone: "warn", text: <>QR inteligente: {qr.message}</> });
+  if (usesQr && qr?.key) {
+    if (!point) {
+      notes.push({ tone: "info", text: <>QR inteligente sin punto: quien lo escanee ve el <b>precio general</b> del catálogo de la tienda. Elige el punto arriba para usar sus precios.</> });
+    } else if (!qr.catalog) {
+      notes.push({ tone: "warn", text: <><b>{point}</b> no tiene catálogo público: el QR mostrará el catálogo general (precio general). Créalo en Redes → Catálogos y asígnale el punto {point}.</> });
+    } else if (qr.catalog.level !== level) {
+      notes.push({ tone: "info", text: <>El catálogo <b>{qr.catalog.name}</b> muestra el precio {qr.catalog.level} y estás imprimiendo el precio {level}: el cliente vería otro valor.</> });
+    } else {
+      notes.push({ tone: "info", text: <>QR inteligente de <b>{point}</b>: el cliente ve el producto con el precio y las existencias de {point}; el lector de RemHub lee el código.</> });
+    }
+  }
+  if (!notes.length) return null;
+  return (
+    <div className="space-y-1.5">
+      {notes.map((n, i) => (
+        <p key={i} className={`rounded-xl border px-3 py-2 text-xs ${n.tone === "warn" ? "border-amber-500/40 bg-amber-500/10" : ""}`} style={n.tone === "info" ? { borderColor: "var(--t-card-border)", color: "var(--t-muted)" } : undefined}>
+          {n.tone === "warn" ? "⚠️ " : "ℹ️ "}{n.text}
+        </p>
+      ))}
     </div>
   );
 }
