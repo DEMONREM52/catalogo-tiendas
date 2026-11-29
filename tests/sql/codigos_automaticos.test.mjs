@@ -175,5 +175,22 @@ await raw("update products set sku = 'A-MANO' where id = $1", [P1.id]);
 ok((await get(P1.id)).sku === "A-MANO", "Apagado: el código vuelve a ser editable (como antes)");
 ok(JSON.stringify(ids(await look("JOY3"))) === '["ANILLO PLATA"]', "Apagado: los códigos anteriores se siguen encontrando");
 
+// ---------------------------------------------------------------- 20261356: permisos por columna
+// Producción: products se lee y edita por columna (20261107/20261114). Sin 20261356 el POS fallaba con
+// «permission denied for table products» al pedir legacy_codes.
+await db.exec("revoke select, update on public.products from authenticated");
+await db.exec("grant select (id, name, sku, barcode, product_no, store_id, active) on public.products to authenticated");
+await db.exec("grant update (name, sku, barcode) on public.products to authenticated");
+const before = await err(SELLER, "select id, legacy_codes from products where store_id = $1", [S]);
+ok(/permission denied/i.test(before ?? ""), "Sin 20261356: pedir legacy_codes falla (lo que pasó en el POS)", before);
+const fix = fs.readFileSync(path.join(MIG, "20261356_codigos_automaticos_permisos_columnas.sql"), "utf8");
+await db.exec(fix);
+await db.exec(fix);
+ok((await err(SELLER, "select id, code_prefix, legacy_codes from products where store_id = $1", [S])) === null, "Con 20261356: se leen code_prefix y legacy_codes");
+const can = async (col, priv) => (await raw("select has_column_privilege('authenticated', 'public.products', $1, $2) v", [col, priv]))[0].v;
+ok(await can("code_prefix", "UPDATE"), "El prefijo propio se puede editar");
+ok(!(await can("legacy_codes", "UPDATE")), "Los códigos anteriores no se editan desde la app");
+ok(!(await can("cost_price", "SELECT")), "El costo sigue escondido");
+
 console.log(`\n${pass} pasaron, ${fail} fallaron`);
 process.exit(fail ? 1 : 0);

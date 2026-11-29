@@ -65,6 +65,18 @@ Coincide contra cualquiera de estos:
 - Buscar traslados por número o persona: no es un buscador de productos.
 - Lector del conteo y «Escanear y contar»: ya comparan el código exacto.
 
+## Corrección 20261356 (permisos por columna)
+
+`products` se lee y se edita por columna: 20261107 esconde el costo. Por eso las columnas nuevas, `code_prefix` y `legacy_codes`, quedaron sin permiso. Al correr 20261355, el POS dejó de cargar con el error «permission denied for table products».
+
+20261356 arregla esto:
+- da permiso de leer las dos columnas;
+- da permiso de editar solo `code_prefix`.
+
+`legacy_codes` lo llena el sistema. El POS ahora también carga sin esas columnas si les falta el permiso.
+
+**Regla:** toda columna nueva en `products` necesita su `grant select (...)` en la misma migración.
+
 ## Pendiente
 
 - Probar en producción la activación con los productos reales. Primero la vista previa.

@@ -734,7 +734,8 @@ export default function PosPage() {
               .order("name", { ascending: true })
               .order("id")
               .range(from, from + 999);
-            if (error && from === 0 && /legacy_codes|product_no/i.test(error.message)) {
+            // Falta la columna o falta su permiso (products tiene permisos por columna): carga sin ellas.
+            if (error && from === 0 && (error.code === "42501" || /legacy_codes|product_no|permission denied/i.test(error.message))) {
               productCols = "id,name,price_1,price_2,price_3,price_4,price_5,min_wholesale,stock,image_url,active,sku,barcode,tax_rate";
               ({ data, error } = await sb.from("products").select(productCols).eq("store_id", access.store!.id)
                 .order("name", { ascending: true }).order("id").range(from, from + 999));
