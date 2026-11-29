@@ -25,9 +25,9 @@ import { EmojiButton } from "@/components/chat/EmojiPicker";
 import { MAX_BYTES, clock, kindOf, mediaMeta, prepareImage, uploadChatFile, useRecorder, type Attachment, type Pending } from "./chat-media";
 import { markOwnAction, soundFor } from "@/lib/sounds/notify";
 import { useQtyAutosave } from "./qty-save";
-import { BoxesBoard, useRequestBoxes } from "./BoxesBoard";
-import { distribution, distributionText } from "./boxes";
-import { QuickBoxBar, QuickBoxFab, QuickBoxStrip, QuickPickMark, useQuickBoxes } from "./QuickBoxes";
+import { useRequestBoxes } from "./BoxesBoard";
+import { distribution } from "./boxes";
+import { BoxChips, BoxesPanel, PickBar, PickFab, PickMark, PickQty, BOX_ORANGE, useProductBoxes } from "./ProductBoxes";
 
 const NO_ITEMS: SrItem[] = [];
 import { STOCK_REQUESTS_CHANGED_EVENT, SR_STATUS, SR_STEPS, isOpen, srError, timeAgo, type SrDetail, type SrItem, type SrSignStep } from "./types";
@@ -97,22 +97,26 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   const loadOthers = useCallback(async () => (await loadPeople())?.filter((p) => !p.me) ?? null, [loadPeople]);
   const data = loaded && loaded.id === requestId ? loaded.data : null;
   const thumbs = useThumbs(data ? data.items.map((i) => i.product_id) : []);
-  // Cajas (20261348): vista aparte para no mezclar «chulear» con «guardar en caja».
-  const [view, setView] = useState<"list" | "boxes">("list");
-  const [boxSelecting, setBoxSelecting] = useState(false);
+  // Productos y cajas en un solo lugar (29/11/2026): panel de cajas arriba, la lista debajo y «Crear caja»
+  // convierte la misma lista en selección. Antes eran dos pestañas («Lista de empaque» y «Cajas»).
   const boxes = useRequestBoxes(requestId);
-  // Cajas rápidas en la misma lista: elegir productos → «Crear caja» → queda arriba como «Caja 1».
-  const qb = useQuickBoxes(data?.items ?? NO_ITEMS, boxes);
-  // Llegó escaneando el QR de una caja: abre la vista de cajas con esa caja abierta.
+  const pb = useProductBoxes(data?.request ?? null, data?.items ?? NO_ITEMS, boxes);
+  const openBox = pb.openBox;
+  // Llegó escaneando el QR de una caja: abre esa caja.
   const [focusBox, setFocusBox] = useState<string | null>(null);
   useEffect(() => {
     const w = window as Window & { __remhubFocusBox?: { request: string; box: string } | null };
     const f = w.__remhubFocusBox;
     if (!requestId || !f || f.request !== requestId) return;
     w.__remhubFocusBox = null;
-    const t = window.setTimeout(() => { setView("boxes"); setFocusBox(f.box); }, 0);
+    const t = window.setTimeout(() => setFocusBox(f.box), 0);
     return () => window.clearTimeout(t);
   }, [requestId]);
+  useEffect(() => {
+    if (!focusBox || !boxes.data?.boxes.some((b) => b.id === focusBox)) return;
+    const t = window.setTimeout(() => { openBox(focusBox); setFocusBox(null); }, 0);
+    return () => window.clearTimeout(t);
+  }, [focusBox, boxes.data, openBox]);
   // Precio por mayor (precio 2) de cada producto, para ver cuánto vale el pedido.
   const prices = useListPrices(data ? data.items.map((i) => i.product_id) : []);
 
@@ -530,7 +534,6 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   const filteredByComments = onlyCommented ? sortedItems.filter((i) => openCommentItems.has(i.id)) : sortedItems;
   const foldText = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const queryWords = foldText(itemQuery.trim()).split(/\s+/).filter(Boolean);
-  const boxDist = data && boxes.data?.boxes.length ? distribution(data.items.map((i) => ({ id: i.id, toSend: i.qty_approved ?? i.qty_requested })), boxes.data.boxes) : null;
   const shownItems = !queryWords.length ? filteredByComments
     : codeOnly ? filteredByComments.filter((i) => hasExactCode(i, itemQuery))
     : filteredByComments.filter((i) => { const h = foldText(`${i.name} ${i.sku ?? ""}`); return queryWords.every((w) => h.includes(w)); });
@@ -609,21 +612,8 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
     </button>
   ) : null;
 
-  const boxCount = boxes.data?.boxes.length ?? 0;
   const itemsPanel = data && r ? (
     <div className="space-y-3">
-      {showChecklist && !boxes.error ? (
-        <div className="flex gap-1 rounded-2xl border p-1" role="tablist" aria-label="Vista de productos" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)" }}>
-          {([["list", checkSide === "pack" ? "📋 Lista de empaque" : "📋 Lista de lo que llegó"], ["boxes", `📦 Cajas${boxCount ? ` (${boxCount})` : ""}`]] as const).map(([k, l]) => (
-            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => { setView(k); qb.setPicking(false); }} className="flex-1 rounded-xl px-3 py-1.5 text-xs font-black transition"
-              style={view === k ? { background: "var(--t-accent)", color: "#fff" } : { color: "var(--t-muted)" }}>{l}</button>
-          ))}
-        </div>
-      ) : null}
-      {view === "boxes" && showChecklist && !boxes.error ? (
-        <BoxesBoard key={focusBox ?? "boxes"} request={data.request} items={data.items} thumbs={thumbs} boxes={boxes} onSelecting={setBoxSelecting} focusBox={focusBox} />
-      ) : null}
-      {view === "list" || !showChecklist || boxes.error ? (<>
       {showChecklist ? (
         <div className="sticky top-0 z-10 rounded-2xl border p-2.5 backdrop-blur sm:p-3" style={{ borderColor: doneCount === data.items.length ? "#22c55e" : "var(--t-card-border)", background: "color-mix(in oklab, var(--t-bg-base) 96%, transparent)", boxShadow: "0 10px 24px -12px rgba(0,0,0,.6)" }}>
           <div className="flex items-center gap-2">
@@ -673,10 +663,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           </p>
         </div>
       ) : null}
-      {showChecklist && !boxes.error && boxes.data ? (
-        <QuickBoxStrip request={data.request} items={data.items} thumbs={thumbs} qb={qb}
-          onOpenBoxes={(id) => { qb.setPicking(false); setFocusBox(id); setView("boxes"); }} />
-      ) : null}
+      {showChecklist ? <BoxesPanel ctl={pb} shown={shownItems} /> : null}
       <div className="space-y-2">
         {onlyPending && doneCount === data.items.length ? <p className="rounded-2xl border p-4 text-center text-sm" style={{ borderColor: "#22c55e" }}>🎉 No falta nada por chulear.</p> : null}
         {queryWords.length && !shownItems.length ? <p className="rounded-2xl border p-4 text-center text-sm" style={{ borderColor: "var(--t-card-border)", color: "var(--t-muted)" }}>🔎 Ningún producto del pedido coincide con «{itemQuery.trim()}».</p> : null}
@@ -686,15 +673,15 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           const short = i.source_now < toSend && isOpen(r.status) && r.status !== "dispatched";
           return (
             <motion.div key={i.id} layout transition={{ type: "spring", stiffness: 380, damping: 32 }}
-              onClick={qb.picking ? () => qb.toggle(i.id) : canCheck ? () => void toggleCheck(i.id) : undefined}
-              role={qb.picking || canCheck ? "button" : undefined} aria-pressed={qb.picking ? qb.selected.has(i.id) : canCheck ? Boolean(chk) : undefined}
-              className={`flex touch-manipulation items-center gap-2 rounded-2xl border p-2 transition-colors sm:gap-3 sm:p-2.5 ${canCheck ? "cursor-pointer select-none active:scale-[0.99]" : ""}`}
-              style={qb.picking && qb.selected.has(i.id)
-                ? { borderColor: "#ea580c", background: "color-mix(in oklab, #ea580c 12%, transparent)" }
+              onClick={pb.picking ? () => pb.toggle(i.id) : canCheck ? () => void toggleCheck(i.id) : undefined}
+              role={pb.picking || canCheck ? "button" : undefined} aria-pressed={pb.picking ? Boolean(pb.selection[i.id]) : canCheck ? Boolean(chk) : undefined}
+              className={`flex touch-manipulation items-center gap-2 rounded-2xl border p-2 transition-colors sm:gap-3 sm:p-2.5 ${canCheck || pb.picking ? "cursor-pointer select-none active:scale-[0.99]" : ""}`}
+              style={pb.picking && pb.selection[i.id]
+                ? { borderColor: BOX_ORANGE, background: `color-mix(in oklab, ${BOX_ORANGE} 12%, transparent)` }
                 : chk
                 ? { borderColor: "color-mix(in oklab, #22c55e 65%, transparent)", background: "color-mix(in oklab, #22c55e 14%, transparent)" }
                 : { borderColor: short ? "color-mix(in oklab, #f59e0b 50%, transparent)" : "var(--t-card-border)" }}>
-              {qb.picking ? <QuickPickMark qb={qb} itemId={i.id} name={i.name} /> : showChecklist ? (
+              {pb.picking ? <PickMark ctl={pb} itemId={i.id} name={i.name} /> : showChecklist ? (
                 <button type="button" disabled={!canCheck} onClick={(e) => { e.stopPropagation(); void toggleCheck(i.id); }}
                   aria-label={chk ? `Quitar chulo de ${i.name}` : `Chulear ${i.name}`}
                   className="-m-1.5 grid h-11 w-11 shrink-0 touch-manipulation place-items-center rounded-full p-1.5 disabled:cursor-default sm:h-12 sm:w-12">
@@ -728,7 +715,8 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
                   ) : null}
                 </p>
                 {i.note ? <p className="truncate text-[11px] font-semibold sm:whitespace-normal" style={{ color: "#a78bfa" }}>{i.note}</p> : null}
-                {boxDist?.perItem.get(i.id)?.length ? <p className="truncate text-[11px] font-bold" style={{ color: "var(--t-accent)" }}>📦 {distributionText(boxDist.perItem.get(i.id)!, boxDist.unboxed.get(i.id) ?? 0)}</p> : null}
+                <BoxChips ctl={pb} itemId={i.id} />
+                {pb.picking ? <PickQty ctl={pb} itemId={i.id} name={i.name} /> : null}
                 {chk ? <p className="truncate text-[11px] font-bold sm:whitespace-normal" style={{ color: "#22c55e" }}>✓ <span className="hidden sm:inline">{checkSide === "pack" ? "Empacado" : "Contado"} · </span>{chk.by ?? "—"} · {new Date(chk.at).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}</p> : null}
                 {i.qty_received !== null ? <p className="text-xs font-semibold" style={{ color: i.qty_received < (i.qty_approved ?? 0) ? "#f59e0b" : "#22c55e" }}>Recibido {i.qty_received} de {i.qty_approved}</p> : null}
                 <CommentPreview comments={commentsBy.get(i.id) ?? []} onOpen={() => setCommentItem(i.id)} />
@@ -789,7 +777,6 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           );
         })}
       </div>
-      </>) : null}
 
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-3 text-sm" style={{ borderColor: "var(--t-card-border)" }}>
@@ -877,8 +864,8 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
       {canAttend ? <p className="text-xs" style={{ color: "var(--t-muted)" }}>Ajusta “Enviar” si hace falta (se guarda solo) y sigue el botón «👉 Te toca»: Preparó → Revisó → Enviar → quien lo lleva firma “En camino”. Se descuenta de {r.to_name} aunque quede en 0 o en negativo.</p> : null}
 
       {/* Barra flotante: el siguiente paso que te toca y, debajo, subir, agregar otro producto o bajar a las firmas. */}
-      <div className={`pointer-events-none sticky bottom-0 z-20 -mx-1 pb-1 pt-2 ${boxSelecting && view === "boxes" ? "hidden" : ""}`}>
-      {qb.picking && view === "list" ? <QuickBoxBar request={data.request} qb={qb} /> : (<>
+      <div className="pointer-events-none sticky bottom-0 z-20 -mx-1 pb-1 pt-2">
+      {pb.picking ? <PickBar ctl={pb} /> : (<>
       {nextStep ? <div className="mb-2 flex justify-center px-1">{nextButton(false)}</div> : null}
       <div className="flex items-center justify-center gap-2">
         <button type="button" onClick={() => itemsScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })} aria-label="Subir al inicio" title="Subir al inicio"
@@ -904,7 +891,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           style={{ borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-bg-base) 88%, transparent)" }}>
           <ArrowDown size={18} />
         </button>
-        {view === "list" && showChecklist && !boxes.error ? <QuickBoxFab qb={qb} /> : null}
+        {showChecklist ? <PickFab ctl={pb} /> : null}
       </div>
       </>)}
       </div>

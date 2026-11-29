@@ -1858,6 +1858,16 @@ export const RELEASES: Release[] = [
       { icon: "🏷️", text: "Adhesivo de tu medida" },
     ],
   },
+  {
+    id: 180, date: "2026-11-29", title: "📦 Productos y cajas en un solo lugar",
+    summary: "En el pedido interno ya no hay dos pestañas («Lista de empaque» y «Cajas»): en «Productos» están las cajas arriba, como cuadritos de colores, y la lista debajo. Con «Crear caja» eliges en la misma lista los productos y cuántas unidades, y tocando una caja ves su contenido, la editas, la cierras o la imprimes. Todo lo de antes sigue: mover entre cajas, sello, peso, escanear a caja y «Llegó esta caja».",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "📋", text: "Una sola vista: Productos" },
+      { icon: "📦", text: "Cajas arriba, lista abajo" },
+      { icon: "👆", text: "Toca una caja para todo lo demás" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

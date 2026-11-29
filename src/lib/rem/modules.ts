@@ -256,17 +256,18 @@ export const MODULES: ModuleInfo[] = [
   {
     id: "orders", name: "Pedidos", path: "/dashboard/pedidos",
     aliases: "pedidos pedidos de clientes pedidos internos solicitudes whatsapp ventas en linea", keys: "pedido|pedidos|pedidos internos|pedidos de clientes",
-    about: "Tiene dos partes: los pedidos de clientes que llegan por el catálogo o WhatsApp, y los pedidos internos, cuando un punto le pide mercancía a la bodega. Al recibir un pedido interno, si llegó un producto que no venía en el envío, se toca «📦 Llegó algo más»: se suma al traslado y queda en el chat para revisarlo. Quien despacha puede juntar varios pedidos que salen del mismo lugar en un lote (una sola lista para sacarlos y luego repartir lo de cada punto) y deshacerlo cuando quiera; lo que escribe en «Enviar» se guarda solo. En la «Lista de empaque», el botón naranja deja elegir productos en la misma lista y «Crear caja»: la caja queda arriba (Caja 1, Caja 2…) y se imprime en carta o en adhesivo de guía de la medida que uses (10×15, 10×10 o la que escribas, eligiendo si lleva contenido, QR, origen y logo). En «📦 Cajas» guarda los productos en cajas (Caja 1, Caja 2…), puede repartir un mismo producto entre varias, cerrarlas con sello, empacar escaneando (lector o cámara) a la caja activa e imprimir la lista por cajas o las etiquetas con QR; las cajas no mueven inventario. Quien recibe marca «Llegó esta caja» y lo que queda completo se chulea solo; el recibido se confirma una sola vez. Los traslados hechos en Inventario también salen aquí como pedidos en camino. El filtro «⏰ Atrasados» muestra los que pasaron su fecha.",
+    about: "Tiene dos partes: los pedidos de clientes que llegan por el catálogo o WhatsApp, y los pedidos internos, cuando un punto le pide mercancía a la bodega. Al recibir un pedido interno, si llegó un producto que no venía en el envío, se toca «📦 Llegó algo más»: se suma al traslado y queda en el chat para revisarlo. Quien despacha puede juntar varios pedidos que salen del mismo lugar en un lote (una sola lista para sacarlos y luego repartir lo de cada punto) y deshacerlo cuando quiera; lo que escribe en «Enviar» se guarda solo. En «Productos» del pedido están la lista y las cajas juntas: arriba, los cuadritos de las cajas (Caja 1, Caja 2…); con «Crear caja» o el botón naranja se eligen productos en la misma lista (con cuántas unidades de cada uno) y se guardan en una caja nueva o en una abierta. Tocar una caja muestra su contenido y deja mover o sacar productos, ponerle nombre, color, peso, medidas y sello, cerrarla, vaciarla o borrarla. Se imprime en carta, tirilla o adhesivo de guía de la medida que uses (10×15, 10×10 o la que escribas, eligiendo si lleva contenido, QR, origen y logo). También se puede empacar escaneando (lector o cámara) a la caja activa. Las cajas no mueven inventario. Quien recibe marca «Llegó esta caja» y lo que queda completo se chulea solo; el recibido se confirma una sola vez. Los traslados hechos en Inventario también salen aquí como pedidos en camino. El filtro «⏰ Atrasados» muestra los que pasaron su fecha.",
     howto: [{
       id: "orders.internal", goal: "hacer un pedido interno", keywords: "pedido interno pedir mercancia solicitar bodega",
       steps: [], href: "/dashboard/pedidos?tab=internos&nuevo=1", voice: "Toca «Nuevo pedido» y dime «quiero hacer un pedido interno»: te sigo por voz.", verified: true,
     }, {
       id: "orders.boxes", goal: "guardar productos de un pedido interno en cajas", keywords: "caja cajas empacar empaque guardar en caja pedido interno etiqueta caja qr",
       steps: [
-        "Abre el pedido interno en Pedidos, pestaña «Pedidos internos», y toca «📦 Cajas».",
-        "En «Sin caja», toca los productos que van juntos; con − y + eliges cuántas unidades de cada uno.",
-        "Abajo sale la barra: toca «Guardar en caja», elige «Nueva caja» (nombre y color opcionales) o una caja abierta, y confirma.",
-        "Toca «Imprimir» para la lista por cajas (carta o tirilla) o las etiquetas de caja con QR.",
+        "Abre el pedido interno en Pedidos, pestaña «Pedidos internos», y entra a «Productos».",
+        "Arriba, en el panel de cajas, toca «Crear caja» (o el botón naranja de abajo).",
+        "Toca en la lista los productos que van juntos; con − y + eliges cuántas unidades de cada uno.",
+        "Abajo toca «Crear caja», o «⋯» para ponerle nombre, color o frágil, o agregarlos a una caja abierta.",
+        "Toca la caja (el cuadrito de arriba) para imprimir su adhesivo o la hoja carta.",
       ],
       href: "/dashboard/pedidos?tab=internos", verified: true,
     }, {
