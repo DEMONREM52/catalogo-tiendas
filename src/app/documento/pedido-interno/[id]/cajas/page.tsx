@@ -26,12 +26,13 @@ function Qr({ text, size }: { text: string; size: string }) {
   return <span style={{ display: "inline-block", width: size, height: size, flexShrink: 0 }} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-/** Encabezado de los adhesivos que siguen: solo «CAJA 1 · 2/3» (y que es continuación). */
-function ContHead({ size, number, page, pages }: { size: number; number: number; page: number; pages: number }) {
+/** Franja negra de los adhesivos que siguen: «CAJA 1 · sigue · hoja 2 de 3». */
+function ContHead({ u, size, number, page, pages }: { u: number; size: number; number: number; page: number; pages: number }) {
+  const mm = (v: number) => `${v.toFixed(2)}mm`;
   return (
-    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "2mm" }}>
-      <span style={{ fontWeight: 900, fontSize: `${(size * 1.1).toFixed(2)}mm`, lineHeight: 1.1 }}>CAJA {number} · {page}/{pages}</span>
-      <span style={{ fontSize: `${(size * 0.45).toFixed(2)}mm`, fontWeight: 700 }}>continuación</span>
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: mm(u * 2), background: "#000", color: "#fff", padding: `${mm(u * 1.2)} ${mm(u * 2.2)}`, borderRadius: mm(u * 1.2), whiteSpace: "nowrap" }}>
+      <span style={{ fontWeight: 900, fontSize: mm(size), lineHeight: 1.1 }}>CAJA {number} · sigue</span>
+      <span style={{ fontWeight: 700, fontSize: mm(size * 0.6) }}>hoja {page} de {pages}</span>
     </div>
   );
 }
@@ -99,7 +100,7 @@ function BoxesPrint() {
     const raf = window.requestAnimationFrame(() => {
       const h = (el: Element | null | undefined) => (el ? el.getBoundingClientRect().height : 0);
       const rowH = h(root.querySelector("[data-row]"));
-      const room = (el: Element) => h(el) - h(el.querySelector("[data-list-title]"));
+      const room = (el: Element) => h(el) - h(el.querySelector("[data-list-title]")) - h(el.querySelector("[data-list-more]"));
       const first: Record<string, number> = {};
       root.querySelectorAll<HTMLElement>("[data-list]").forEach((el) => {
         first[el.dataset.list ?? ""] = rowH > 0 ? Math.max(0, Math.floor((room(el) + 0.5) / rowH)) : 0;
@@ -275,21 +276,30 @@ function BoxesPrint() {
   const mm = (v: number) => `${v.toFixed(2)}mm`;
   const guideSig = g ? [g.w, g.h, g.qr, g.logo, g.origen, g.contenido, store?.logo_url ?? "", ...chosen.map((b) => `${b.id}:${b.items.length}:${b.name ?? ""}:${b.fragile}:${b.weight_kg ?? ""}:${b.seal ?? ""}`)].join("|") : "";
   const measuring = Boolean(g?.contenido) && fit?.sig !== guideSig;
+  // Producto a la izquierda (con su código en gris) y la cantidad a la derecha.
   const rowsOf = (list: Array<{ it: SrItem; qty: number }>) => (
     <table><tbody>
       {list.map(({ it, qty }) => (
         <tr key={it.id} data-row="">
-          <td style={{ fontWeight: 900, whiteSpace: "nowrap", paddingRight: "1.5mm", width: "1%" }}>{qty} ×</td>
-          <td><div className="clip" style={{ WebkitLineClamp: 1 }}>{it.name}{it.sku ? ` · ${it.sku}` : ""}</div></td>
+          <td><div className="clip" style={{ WebkitLineClamp: 1 }}>{it.name}{it.sku ? <span style={{ color: "#475569" }}> · {it.sku}</span> : null}</div></td>
+          <td style={{ fontWeight: 900, whiteSpace: "nowrap", paddingLeft: "1.5mm", width: "1%", textAlign: "right" }}>{qty}</td>
         </tr>
       ))}
     </tbody></table>
+  );
+  const listTitle = (
+    <div data-list-title="" style={{ display: "flex", justifyContent: "space-between", fontWeight: 900, borderBottom: "0.3mm solid #000" }}>
+      <span>CONTENIDO</span><span>CANT.</span>
+    </div>
+  );
+  // «sigue en la hoja 2 ➜» al final de lo que cabe (mientras se mide, siempre está: se reserva su espacio).
+  const moreLine = (next: number, show: boolean) => (
+    <div data-list-more="" style={{ textAlign: "right", fontWeight: 800, visibility: show ? "visible" : "hidden" }}>sigue en la hoja {next} ➜</div>
   );
   const guideLabels = g ? chosen.flatMap((b) => {
     const L = guideLayout(g.w, g.h, { qr: g.qr, contenido: g.contenido, fragile: b.fragile, logo: g.logo && Boolean(store?.logo_url) });
     const list = b.items.map((x) => ({ it: items.get(x.item_id), qty: x.qty })).filter((x): x is { it: SrItem; qty: number } => Boolean(x.it));
     // Mientras se mide, el primer adhesivo lleva toda la lista (se recorta); después, lo que cabe y el resto sigue.
-    // Se mide con «· 1/2» junto a CAJA (por si ocupa otra línea): así lo que cabe nunca queda cortado.
     const capFirst = measuring ? list.length : Math.min(list.length, fit?.first[b.id] ?? list.length);
     const capNext = Math.max(1, fit?.next ?? 1);
     const rest = g.contenido ? list.slice(capFirst) : [];
@@ -297,36 +307,46 @@ function BoxesPrint() {
     for (let i = 0; i < rest.length; i += capNext) chunks.push(rest.slice(i, i + capNext));
     const pages = 1 + chunks.length;
     const firstPage = (
-      <div key={b.id} className="glabel" style={{ padding: mm(L.pad), gap: mm(L.u * 1.2) }}>
+      <div key={b.id} className="glabel" style={{ padding: mm(L.pad), gap: mm(L.u * 1.4) }}>
+        {/* Para quién va: lo más grande. */}
         <div className="row">
-          <div style={{ minWidth: 0 }}>
-            {g.logo && store?.logo_url ? <img src={store.logo_url} alt="" style={{ height: mm(L.fs.info * 1.3), width: "auto", objectFit: "contain", display: "block" }} /> : null}
-            <div style={{ fontWeight: 900, fontSize: mm(L.fs.title), lineHeight: 1.05 }}>CAJA {b.number}{pages > 1 || measuring ? <span style={{ fontSize: "0.6em", whiteSpace: "nowrap" }}> · 1/{measuring ? 2 : pages}</span> : null}</div>
-            {b.name ? <div className="clip" style={{ fontWeight: 800, fontSize: mm(L.fs.info), WebkitLineClamp: 1 }}>{b.name}</div> : null}
-            <div style={{ fontWeight: 800, fontSize: mm(L.fs.info) }}>Pedido interno #{r.number}{totalBoxes > 1 ? ` · caja ${b.number} de ${totalBoxes}` : ""}</div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            {g.logo && store?.logo_url ? <img src={store.logo_url} alt="" style={{ height: mm(L.fs.info * 1.3), width: "auto", objectFit: "contain", display: "block", marginBottom: mm(L.u) }} /> : null}
+            <div style={{ fontSize: mm(L.fs.info * 0.9), fontWeight: 800, letterSpacing: "0.08em" }}>PARA</div>
+            <div className="clip" style={{ fontSize: mm(L.fs.to * 1.15), fontWeight: 900, lineHeight: 1.1, WebkitLineClamp: 2 }}>{r.from_name}</div>
+            {g.origen ? <div className="clip" style={{ fontSize: mm(L.fs.from), WebkitLineClamp: 1, marginTop: mm(L.u * 0.8) }}>De {r.to_name}</div> : null}
           </div>
           {g.qr ? <Qr text={boxUrl(b.token)} size={mm(L.qr)} /> : null}
         </div>
-        <div className="clip" style={{ fontSize: mm(L.fs.to), fontWeight: 900, lineHeight: 1.15, WebkitLineClamp: 2 }}>PARA: {r.from_name}</div>
-        {g.origen ? <div className="clip" style={{ fontSize: mm(L.fs.from), WebkitLineClamp: 1 }}><b>DE:</b> {r.to_name}</div> : null}
+        {/* La caja: número en un cuadro negro; lo demás en pequeño y en palabras. */}
+        <div style={{ display: "flex", alignItems: "center", gap: mm(L.u * 2.5) }}>
+          <span style={{ background: "#000", color: "#fff", fontWeight: 900, fontSize: mm(L.fs.title * 0.8), lineHeight: 1, padding: `${mm(L.u * 1.4)} ${mm(L.u * 2.6)}`, borderRadius: mm(L.u * 1.4), whiteSpace: "nowrap" }}>CAJA {b.number}</span>
+          <div style={{ minWidth: 0, fontSize: mm(L.fs.info), lineHeight: 1.25 }}>
+            <div style={{ fontWeight: 800, visibility: pages > 1 || measuring ? "visible" : "hidden" }}>hoja 1 de {measuring ? 2 : pages}</div>
+            <div>Pedido {r.number}{totalBoxes > 1 ? ` · caja ${b.number} de ${totalBoxes}` : ""}</div>
+            {b.name ? <div className="clip" style={{ fontWeight: 800, WebkitLineClamp: 1 }}>{b.name}</div> : null}
+          </div>
+        </div>
         <div style={{ fontSize: mm(L.fs.info), fontWeight: 700 }}>{b.items.length} ref. · {boxUnits(b)} und.{b.weight_kg != null ? ` · ${String(b.weight_kg).replace(".", ",")} kg` : ""}{b.seal ? ` · Sello ${b.seal}` : ""}</div>
         {b.fragile ? <div style={{ border: "0.6mm solid #000", textAlign: "center", fontWeight: 900, fontSize: mm(L.fs.to), letterSpacing: 1 }}>⚠️ FRÁGIL</div> : null}
         {g.contenido ? (
           <div data-list={b.id} style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3 }}>
-            <div data-list-title="" style={{ fontWeight: 900, borderBottom: "0.3mm solid #000" }}>
-              CONTENIDO{pages > 1 && capFirst === 0 ? " · sigue en el siguiente adhesivo" : ""}
-            </div>
+            {listTitle}
             {rowsOf(list.slice(0, capFirst))}
+            {moreLine(2, measuring || pages > 1)}
           </div>
         ) : <div style={{ flex: 1 }} />}
         <div style={{ fontSize: mm(L.fs.foot) }}>{store?.name ?? ""} · {dt(b.closed_at ?? b.created_at)} · {b.closed_by_name ?? b.created_by_name ?? ""}</div>
       </div>
     );
-    // Los que siguen: solo «CAJA 1 · 2/3» y el resto de la lista.
+    // Los que siguen: solo la franja «CAJA 1 · sigue · hoja 2 de 3» y el resto de la lista.
     return [firstPage, ...chunks.map((chunk, k) => (
-      <div key={`${b.id}:${k + 2}`} className="glabel" style={{ padding: mm(L.pad), gap: mm(L.u * 1.2) }}>
-        <ContHead size={L.fs.to} number={b.number} page={k + 2} pages={pages} />
-        <div style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3, borderTop: "0.3mm solid #000" }}>{rowsOf(chunk)}</div>
+      <div key={`${b.id}:${k + 2}`} className="glabel" style={{ padding: mm(L.pad), gap: mm(L.u * 1.4) }}>
+        <ContHead u={L.u} size={L.fs.to} number={b.number} page={k + 2} pages={pages} />
+        <div style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3 }}>
+          {rowsOf(chunk)}
+          {k + 2 < pages ? moreLine(k + 3, true) : null}
+        </div>
       </div>
     ))];
   }) : null;
@@ -334,9 +354,9 @@ function BoxesPrint() {
   const probe = g?.contenido && measuring ? (() => {
     const L = guideLayout(g.w, g.h, { qr: g.qr, contenido: true, fragile: false, logo: false });
     return (
-      <div className="glabel" aria-hidden style={{ padding: mm(L.pad), gap: mm(L.u * 1.2), position: "absolute", left: -10000, top: 0, visibility: "hidden" }}>
-        <ContHead size={L.fs.to} number={1} page={2} pages={2} />
-        <div data-probe-list="" style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3, borderTop: "0.3mm solid #000" }} />
+      <div className="glabel" aria-hidden style={{ padding: mm(L.pad), gap: mm(L.u * 1.4), position: "absolute", left: -10000, top: 0, visibility: "hidden" }}>
+        <ContHead u={L.u} size={L.fs.to} number={1} page={2} pages={2} />
+        <div data-probe-list="" style={{ flex: 1, minHeight: 0, overflow: "hidden", fontSize: mm(L.fs.list), lineHeight: 1.3 }}>{moreLine(3, true)}</div>
       </div>
     );
   })() : null;

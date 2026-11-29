@@ -1878,6 +1878,16 @@ export const RELEASES: Release[] = [
       { icon: "📦", text: "«CAJA 1 · 2/2»" },
     ],
   },
+  {
+    id: 182, date: "2026-11-29", title: "🏷️ Adhesivo de caja más claro",
+    summary: "El adhesivo de cada caja tiene un diseño de guía: arriba, en grande, para quién va (con el QR al lado); «CAJA 1» en un cuadro negro y, en pequeño, «hoja 1 de 2» y el pedido. Los productos llevan la cantidad a la derecha. Si la lista sigue, el siguiente adhesivo lleva solo la franja «CAJA 1 · sigue · hoja 2 de 2».",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "📍", text: "Para quién va, en grande" },
+      { icon: "⬛", text: "«CAJA 1» en un cuadro" },
+      { icon: "➡️", text: "«sigue en la hoja 2»" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
