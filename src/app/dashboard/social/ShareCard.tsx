@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
+import { lookupCode } from "@/lib/products/code-search";
 import QRCode from "qrcode";
 import { Check, Copy, Download, Loader2, Palette, RotateCcw, Search, Share2, Shuffle, Sparkles } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -331,16 +334,20 @@ export function ShareCard() {
   }, [store, s.pick, s.picked, products, known]);
 
   // Buscar en todo el catálogo: el mismo buscador de Productos (sin tildes, tolera errores); si no está, por nombre y código.
+  // Con la casilla «Código»: solo el código exacto.
+  const [codeOnly] = useCodeSearch();
   useEffect(() => {
     const text = q.trim();
     const id = ++pickReq.current;
-    if (!store || text.length < 2) { const t = window.setTimeout(() => { if (id === pickReq.current) { setFound(null); setSearchingPick(false); } }, 0); return () => window.clearTimeout(t); }
+    if (!store || text.length < (codeOnly ? 1 : 2)) { const t = window.setTimeout(() => { if (id === pickReq.current) { setFound(null); setSearchingPick(false); } }, 0); return () => window.clearTimeout(t); }
     const t = window.setTimeout(async () => {
       setSearchingPick(true);
       const sb = supabaseBrowser();
       let ids: string[] = [];
-      const { data, error } = await sb.rpc("search_products_safe", { p_store_id: store.id, p_query: text, p_limit: 60, p_offset: 0, p_status: "active", p_category_id: null });
-      if (!error) ids = ((data ?? []) as Array<{ id: string }>).map((r) => String(r.id));
+      const exact = codeOnly ? await lookupCode(store.id, text, true).catch(() => null) : null;
+      const { data, error } = exact ? { data: exact, error: null } : await sb.rpc("search_products_safe", { p_store_id: store.id, p_query: text, p_limit: 60, p_offset: 0, p_status: "active", p_category_id: null });
+      if (!error) ids = ((data ?? []) as Array<{ id: string; sku?: string | null; barcode?: string | null; product_no?: number | null }>)
+        .filter((r) => !codeOnly || exact || hasExactCode(r, text)).map((r) => String(r.id));
       else {
         const words = text.replace(/[%,()*]/g, " ").split(/\s+/).filter(Boolean).slice(0, 5);
         let query = sb.from("products").select("id").eq("store_id", store.id).eq("active", true);
@@ -356,7 +363,7 @@ export function ShareCard() {
       setSearchingPick(false);
     }, 300);
     return () => window.clearTimeout(t);
-  }, [q, store]);
+  }, [q, store, codeOnly]);
 
   const url = store ? `${storeSpaceOrigin(store.slug) ?? `${PRODUCTION_ORIGIN}/${store.slug}`}/` : "";
 
@@ -426,7 +433,7 @@ export function ShareCard() {
   if (!store) return null;
   const fmt = FORMATS.find((f) => f.id === s.format) ?? FORMATS[0];
   // Con texto: lo encontrado en todo el catálogo (mientras llega, lo que ya está a la mano). Los elegidos siempre a la vista primero.
-  const localHits = q.trim() ? products.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase())) : products;
+  const localHits = !q.trim() ? products : codeOnly ? products.filter((p) => hasExactCode(p as { sku?: string | null }, q)) : products.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
   const pickedRows = s.picked.map((id) => known[id] ?? products.find((p) => p.id === id)).filter(Boolean) as Prod[];
   const filtered = [...pickedRows, ...((q.trim() && found) ? found : localHits).filter((p) => !s.picked.includes(p.id))];
   const label = "mb-1.5 block text-[11px] font-bold uppercase tracking-wide";
@@ -542,7 +549,8 @@ export function ShareCard() {
               <div className="mt-2 rounded-xl border p-2.5" style={{ borderColor: "var(--t-card-border)" }}>
                 <div className="relative mb-2">
                   <Search size={14} className="absolute left-2.5 top-2.5 opacity-50" />
-                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar producto…" className="w-full rounded-lg border py-1.5 pl-8 pr-10 text-xs" style={{ borderColor: "var(--t-card-border)", background: "var(--t-input-bg, var(--t-card-bg))", color: "var(--t-text)" }} />
+                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar producto…" className="w-full rounded-lg border py-1.5 pl-8 pr-[7.5rem] text-xs" style={{ borderColor: "var(--t-card-border)", background: "var(--t-input-bg, var(--t-card-bg))", color: "var(--t-text)" }} />
+                  <span className="absolute right-10 top-0.5"><CodeToggle compact className="h-7" /></span>
                   <span className="absolute right-0.5 top-0.5"><ProductPhotoButton storeId={store?.id} compact className="h-7 border-0 px-2" pickLabel="Buscar" onPick={(h) => {
                     // Con la foto: lo busca y, si tiene foto, queda elegido de una vez.
                     setQ(h.name);

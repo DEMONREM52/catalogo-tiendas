@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { m as motion } from "framer-motion";
 import { AlertTriangle, Calculator, Info, Plus, Search, Trash2 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -84,6 +86,7 @@ export function Simulator({ storeId }: { storeId: string }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [points, setPoints] = useState<Point[]>([]);
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [productId, setProductId] = useState<string | null>(null);
   const [manualCost, setManualCost] = useState(15000);
   const [pointId, setPointId] = useState("");
@@ -123,7 +126,7 @@ export function Simulator({ storeId }: { storeId: string }) {
   }, [storeId]);
 
   const product = products.find((p) => p.id === productId) ?? null;
-  const found = useMemo(() => (q.trim() ? smartFilter(products, q, (p) => `${p.name} ${p.sku ?? ""}`).slice(0, 8) : []), [products, q]);
+  const found = useMemo(() => (q.trim() ? (codeOnly ? products.filter((p) => hasExactCode(p, q)) : smartFilter(products, q, (p) => `${p.name} ${p.sku ?? ""}`)).slice(0, 8) : []), [products, q, codeOnly]);
   const cost = toCents(product ? Number(product.cost_price ?? 0) : manualCost);
   const current = product ? toCents(Number(product[`price_${level}`] ?? 0)) : null;
 
@@ -162,6 +165,7 @@ export function Simulator({ storeId }: { storeId: string }) {
                 <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 opacity-60" />
                 <input className="w-full rounded-xl border py-2 pr-3 text-sm outline-none" style={{ paddingLeft: "2.1rem", borderColor: "var(--t-card-border)", background: "var(--t-card-bg)", color: "var(--t-text)" }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Buscar entre ${products.length} productos por nombre o código…`} />
               </div>
+              <CodeToggle />
               <ProductPhotoButton storeId={storeId} pickLabel="Simular" onPick={(h) => setQ(h.name)} />
             </div>
             {found.length ? (

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Thumb } from "./LineEditor";
 import { Btn, Empty, Panel, inputClass, inputStyle, money, type ErpCtx, type Warehouse } from "./shared";
@@ -24,6 +26,7 @@ export function StaleStockTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: Wa
   const [data, setData] = useState<Result | null>(null);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
 
   useEffect(() => {
     let alive = true;
@@ -38,8 +41,8 @@ export function StaleStockTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: Wa
 
   const shown = useMemo(() => {
     const w = q.trim().toLowerCase();
-    return (data?.items ?? []).filter((r) => !w || `${r.name} ${r.sku ?? ""} ${r.point}`.toLowerCase().includes(w));
-  }, [data, q]);
+    return (data?.items ?? []).filter((r) => !w || (codeOnly ? hasExactCode(r, w) : `${r.name} ${r.sku ?? ""} ${r.point}`.toLowerCase().includes(w)));
+  }, [data, q, codeOnly]);
 
   function exportCsv() {
     const head = ["Producto", "Referencia", "Punto", "Unidades", "Última venta", "Días sin vender", ...(data?.can_cost ? ["Valor al costo"] : []), "Valor a precio detal"];
@@ -63,6 +66,7 @@ export function StaleStockTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: Wa
           {active.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </select>
         <input className={`${inputClass} min-w-48 flex-1`} style={inputStyle} placeholder="Buscar producto…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <CodeToggle />
         <ProductPhotoButton storeId={ctx.storeId} pickLabel="Ver" onPick={(h) => setQ(photoFilterText(h))} />
         {shown.length ? <Btn variant="ghost" onClick={exportCsv}>⬇️ Exportar</Btn> : null}
       </div>

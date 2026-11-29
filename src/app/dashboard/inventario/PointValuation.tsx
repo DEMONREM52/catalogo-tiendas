@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Chip, Modal } from "./dialog";
 import { SectionTabs, type SectionTab } from "@/components/ui/SectionTabs";
@@ -71,6 +73,7 @@ export function PointValuationModal({ storeId, pointId, pointName, onClose }: { 
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("summary");
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<"sale" | "qty" | "profit" | "loss" | "margin" | "name">("sale");
   const [reload, setReload] = useState(0);
@@ -110,7 +113,7 @@ export function PointValuationModal({ storeId, pointId, pointName, onClose }: { 
   const lines = useMemo(() => {
     const words = fold(q).split(/\s+/).filter(Boolean);
     const list = allLines.filter((l) => {
-      if (words.length && !words.every((w) => fold(`${l.name} ${l.sku ?? ""}`).includes(w))) return false;
+      if (words.length && (codeOnly ? !hasExactCode(l, q) : !words.every((w) => fold(`${l.name} ${l.sku ?? ""}`).includes(w)))) return false;
       if (filter === "loss") return !!why(l, costs);
       if (filter === "below_cost") return why(l, costs) === "below_cost";
       if (filter === "no_price") return l.sale <= 0;
@@ -129,7 +132,7 @@ export function PointValuationModal({ storeId, pointId, pointName, onClose }: { 
       name: (a, b) => a.name.localeCompare(b.name),
     };
     return [...list].sort(by[sort]);
-  }, [allLines, q, filter, sort, costs]);
+  }, [allLines, q, filter, sort, costs, codeOnly]);
 
   // Comparar listas: totales de cada lista.
   const compare = LEVELS.map((lv) => {
@@ -384,6 +387,7 @@ export function PointValuationModal({ storeId, pointId, pointName, onClose }: { 
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <input className="min-w-0 flex-1 rounded-xl border px-3 py-2 text-xs outline-none" style={{ borderColor: "var(--t-card-border)", background: "transparent", color: "var(--t-text)" }}
               value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Buscar producto o código" aria-label="Buscar producto" />
+            <CodeToggle compact />
             <ProductPhotoButton storeId={storeId} pickLabel="Ver" onPick={(h) => setQ(photoFilterText(h))} />
             <select className="rounded-xl border px-2 py-2 text-xs" style={{ borderColor: "var(--t-card-border)", background: "var(--t-bg-base)", color: "var(--t-text)" }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Ordenar">
               <option value="sale">Más valor en venta</option>

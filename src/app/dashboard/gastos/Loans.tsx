@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
+import { applyCodeFilter, codeFilter } from "@/lib/products/code-search";
 import { useUrlAction } from "@/lib/url-intent";
 import Swal from "@/lib/swal";
 import { Banknote, Copy, ExternalLink, FileBarChart, HandCoins, MessageCircle, Pause, Pencil, PenLine, Play, Plus, Printer, Search, ShoppingBag, Trash2, X } from "lucide-react";
@@ -355,16 +358,21 @@ function LoanForm({ storeId, points, employees, initial, onClose, onSaved }: { s
   // Por defecto el punto del empleado.
   useEffect(() => { if (emp?.point_id && !pointId) { const t = window.setTimeout(() => setPointId(emp.point_id ?? ""), 0); return () => window.clearTimeout(t); } }, [emp, pointId]);
 
+  const [codeOnly] = useCodeSearch();
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) { const t = window.setTimeout(() => setHits([]), 0); return () => window.clearTimeout(t); }
+    if (term.length < (codeOnly ? 1 : 2)) { const t = window.setTimeout(() => setHits([]), 0); return () => window.clearTimeout(t); }
     const t = window.setTimeout(() => {
       const like = `%${term.replace(/[%_,()]/g, " ")}%`;
-      void supabaseBrowser().from("products").select("id,name,sku,price_1,price_3,image_url").eq("store_id", storeId).eq("active", true).or(`name.ilike.${like},sku.ilike.${like},barcode.ilike.${like}`).order("name").limit(12)
-        .then(({ data }) => setHits((data ?? []) as Prod[]));
+      void (async () => {
+        const base = supabaseBrowser().from("products").select("id,name,sku,price_1,price_3,image_url").eq("store_id", storeId).eq("active", true);
+        const query = codeOnly ? applyCodeFilter(base, await codeFilter(storeId, term, true)) : base.or(`name.ilike.${like},sku.ilike.${like},barcode.ilike.${like}`);
+        const { data } = await query.order("name").limit(12);
+        setHits((data ?? []) as Prod[]);
+      })();
     }, searchDelay(term));
     return () => window.clearTimeout(t);
-  }, [q, storeId]);
+  }, [q, storeId, codeOnly]);
 
   const principal = kind === "product" ? items.reduce((s, i) => s + i.qty * i.price, 0) : n(amount);
   const count = Math.max(1, Math.min(60, Math.floor(n(installments) || 1)));
@@ -454,6 +462,7 @@ function LoanForm({ storeId, points, employees, initial, onClose, onSaved }: { s
                 <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 opacity-60" />
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca el producto por nombre o código…" className="w-full rounded-xl border py-2 pl-9 pr-3 text-sm outline-none" style={inputStyle} />
               </div>
+              <CodeToggle />
               <ProductPhotoButton storeId={storeId} activeOnly pickLabel="Agregar" onPick={async (h) => {
                 const { data } = await supabaseBrowser().from("products").select("id,name,sku,price_1,price_3,image_url").eq("id", h.id).maybeSingle();
                 if (data) add(data as Prod);

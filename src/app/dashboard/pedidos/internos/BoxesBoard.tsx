@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { ArrowRightLeft, Check, ChevronDown, ChevronsDownUp, ChevronsUpDown, Lock, LockOpen, Minus, Package, PackageOpen, PackagePlus, Pencil, Plus, Printer, Search, Trash2, TriangleAlert, X } from "lucide-react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -71,6 +73,7 @@ export function BoxesBoard({ request, items, thumbs, boxes, onSelecting, focusBo
   const [sel, setSel] = useState<Record<string, number>>({});
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(focusBox ? [focusBox] : []));
   const [query, setQuery] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -90,7 +93,9 @@ export function BoxesBoard({ request, items, thumbs, boxes, onSelecting, focusBo
   const fold = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const words = fold(query.trim()).split(/\s+/).filter(Boolean);
   const pending = items.filter((i) => (dist.unboxed.get(i.id) ?? 0) > 0);
-  const shownPending = words.length ? pending.filter((i) => { const h = fold(`${i.name} ${i.sku ?? ""}`); return words.every((w) => h.includes(w)); }) : pending;
+  const shownPending = !words.length ? pending
+    : codeOnly ? pending.filter((i) => hasExactCode(i, query))
+    : pending.filter((i) => { const h = fold(`${i.name} ${i.sku ?? ""}`); return words.every((w) => h.includes(w)); });
   const allShownSelected = shownPending.length > 0 && shownPending.every((i) => selection[i.id]);
 
   async function call(fn: string, args: Record<string, unknown>, okText?: string) {
@@ -314,6 +319,7 @@ export function BoxesBoard({ request, items, thumbs, boxes, onSelecting, focusBo
               onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); if (e.key === "Escape") setQuery(""); }}
               className="min-w-0 flex-1 bg-transparent text-sm outline-none" style={{ padding: 0, border: 0, minHeight: 0 }} />
             {query ? <button type="button" onClick={() => setQuery("")} aria-label="Limpiar"><X size={14} /></button> : null}
+            <CodeToggle compact className="h-7" />
           </label>
         ) : null}
         <div className="mt-2 space-y-1.5">

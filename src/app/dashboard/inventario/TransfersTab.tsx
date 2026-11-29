@@ -22,6 +22,8 @@ import { RebalancePanel, type RebalancePlan } from "./Rebalance";
 import { useFeature } from "@/lib/useFeature";
 import { searchDelay } from "@/lib/search-timing";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { useTransferVoice, type TransferVoiceApi } from "./useTransferVoice";
 import { exportTable } from "@/lib/data/export-file";
 
@@ -127,6 +129,7 @@ function ItemSearch({ value, onChange, found, total, storeId, ids }: { value: st
         </>
       ) : null}
     </label>
+    <CodeToggle />
     {storeId ? <ProductPhotoButton storeId={storeId} onlyIds={ids} pickLabel="Buscar" onPick={(h) => onChange(photoFilterText(h))} /> : null}
     </div>
   );
@@ -138,7 +141,12 @@ function TransferItemsList({ items, storeId }: { items: TransferItem[]; storeId?
   const [query, setQuery] = useState("");
   const units = items.reduce((a, i) => a + Number(i.qty || 0), 0);
   const missing = items.filter((i) => i.received_qty !== null && i.received_qty !== i.qty).length;
-  const shown = useMemo(() => items.filter((i) => matchesItem(i, query)), [items, query]);
+  const [codeOnly] = useCodeSearch();
+  const shown = useMemo(() => items.filter((i) => {
+    if (!codeOnly || !query.trim()) return matchesItem(i, query);
+    const p = Array.isArray(i.products) ? i.products[0] : i.products;
+    return Boolean(p) && hasExactCode(p as { sku?: string | null }, query);
+  }), [items, query, codeOnly]);
   return (
     <div className="mt-2">
       <button

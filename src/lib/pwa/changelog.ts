@@ -1828,6 +1828,16 @@ export const RELEASES: Release[] = [
       { icon: "🏷️", text: "Las etiquetas viejas se siguen encontrando" },
     ],
   },
+  {
+    id: 177, date: "2026-11-29", title: "#️⃣ La casilla «Código» en todos los buscadores de productos",
+    summary: "La búsqueda exacta por código llegó también a: buscar dentro de un traslado, una factura de ingreso o un pedido interno, alistar y empacar en cajas, recibir, la auditoría del conteo, existencias, valorización, mercancía quieta, promociones, garantías, vales, rentabilidad, redes, catálogos, landing, radar y el conteo por enlace. Se enciende una vez y queda igual en todas.",
+    paths: ["/dashboard/inventario", "/dashboard/pedidos", "/dashboard/promociones", "/dashboard/garantias", "/dashboard/gastos", "/dashboard/rentabilidad", "/dashboard/social", "/dashboard/products/radar"],
+    demo: [
+      { icon: "#️⃣", text: "Código exacto" },
+      { icon: "📦", text: "Dentro de traslados y pedidos" },
+      { icon: "🔁", text: "Igual en todas las pantallas" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

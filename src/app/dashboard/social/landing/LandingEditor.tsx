@@ -2,6 +2,9 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
+import { applyCodeFilter, codeFilter } from "@/lib/products/code-search";
 import Swal from "@/lib/swal";
 import { ArrowDown, ArrowLeft, ArrowUp, Eye, ImagePlus, Laptop, Maximize2, Minimize2, Monitor, Plus, Rocket, Save, Search, Smartphone, Tablet, Trash2, X } from "lucide-react";
 import { fiscalApi } from "@/lib/fiscal/client";
@@ -290,21 +293,26 @@ function ListEditor<T>({ items, onChange, make, render, addLabel, max = 12 }: { 
 function ProductPicker({ storeId, exclude, onPick, placeholder }: { storeId: string; exclude: string[]; onPick: (p: ProductHit) => void; placeholder: string }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<ProductHit[]>([]);
+  const [codeOnly] = useCodeSearch();
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) return;
+    if (term.length < (codeOnly ? 1 : 2)) return;
     const t = window.setTimeout(async () => {
       const like = `%${term.replace(/[%_]/g, "")}%`;
-      const { data } = await supabaseBrowser().from("products").select("id,name,image_url,sku,stock").eq("store_id", storeId).eq("active", true).or(`name.ilike.${like},sku.ilike.${like}`).order("name").limit(20);
+      const base = supabaseBrowser().from("products").select("id,name,image_url,sku,stock").eq("store_id", storeId).eq("active", true);
+      // Casilla «Código»: solo el código exacto.
+      const query = codeOnly ? applyCodeFilter(base, await codeFilter(storeId, term, true)) : base.or(`name.ilike.${like},sku.ilike.${like}`);
+      const { data } = await query.order("name").limit(20);
       setHits(((data ?? []) as ProductHit[]).filter((p) => !exclude.includes(p.id)));
     }, searchDelay(term));
     return () => window.clearTimeout(t);
-  }, [q, storeId, exclude]);
+  }, [q, storeId, exclude, codeOnly]);
   return (
     <div className="relative">
       <div className="flex items-center gap-2 rounded-xl border px-3" style={inputStyle}>
         <Search size={15} style={{ color: "var(--t-muted)" }} />
         <input value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value.trim().length < 2) setHits([]); }} placeholder={placeholder} className="w-full bg-transparent py-2.5 text-sm outline-none" />
+        <CodeToggle compact className="h-7" />
         <ProductPhotoButton storeId={storeId} activeOnly compact className="-mr-2 border-0 px-2" pickLabel="Agregar" onPick={async (h) => {
           if (exclude.includes(h.id)) return;
           const { data } = await supabaseBrowser().from("products").select("id,name,image_url,sku,stock").eq("id", h.id).maybeSingle();

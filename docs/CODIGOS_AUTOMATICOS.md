@@ -38,7 +38,7 @@ Coincide contra cualquiera de estos:
 - `src/lib/products/code-search.ts`: la consulta a la base.
 - `src/components/products/CodeToggle.tsx`: la casilla.
 
-**Dónde está**
+**Dónde está** (29/11/2026, dos entregas)
 - POS (también sin conexión).
 - ProductFinder: búsqueda por foto o texto en Productos, Lista general, Etiquetas y POS.
 - Productos.
@@ -47,11 +47,24 @@ Coincide contra cualquiera de estos:
 - Lista general.
 - Etiquetas.
 
+- Segunda entrega:
+  - buscar dentro de un traslado (editor y lista), una factura de ingreso o un pedido interno;
+  - alistar varios pedidos, cajas y recibir;
+  - auditoría del conteo (las cuatro listas);
+  - existencias, valorización por punto y mercancía quieta;
+  - promociones (producto y combo), garantías, inventario dañado y vales a empleados;
+  - reglas de precio por punto, márgenes y simulador;
+  - tarjetas para redes, campañas, lo más vendido, productos de un catálogo y landing;
+  - radar;
+  - conteo por enlace (invitados, sobre lo que trae su búsqueda).
+- Las consultas directas a «products» usan `codeFilter` + `applyCodeFilter`. Es síncrono a propósito: una consulta de Supabase devuelta por una función async se ejecuta sola.
+
+## Sin la casilla (a propósito)
+
+- Informe de traslados y resumen de rentabilidad: agrupan por producto, punto o categoría, y el resumen no trae códigos.
+- Buscar traslados por número o persona: no es un buscador de productos.
+- Lector del conteo y «Escanear y contar»: ya comparan el código exacto.
+
 ## Pendiente
 
-- Los filtros dentro de un documento y otras pantallas menores, por ejemplo:
-  - promociones y garantías;
-  - rentabilidad y redes;
-  - informes de inventario;
-  - buscar dentro de un traslado o un pedido.
 - Probar en producción la activación con los productos reales. Primero la vista previa.

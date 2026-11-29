@@ -2,6 +2,8 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { AnimatePresence, m as motion } from "framer-motion";
 import { ClipboardList, Download, ExternalLink, Eye, EyeOff, Loader2, Megaphone, Radar, RefreshCw, Search, Settings, Tag, X, Zap } from "lucide-react";
 import Swal from "@/lib/swal";
@@ -86,6 +88,7 @@ export default function ProductRadarPage() {
   const canEditProducts = useCan("products");
   const [sort, setSort] = useState<Sort>("health");
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const search = useSearchValue(q);
   const [limit, setLimit] = useState(PAGE);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -265,6 +268,7 @@ export default function ProductRadarPage() {
       if (view === "quietos" && !r.issues.some((i) => i.key === "no_sales")) return false;
       if (view === "listos" && !(r.score >= 85 && !r.issues.some((i) => i.level === "critical"))) return false;
       if (issue && !r.issues.some((i) => i.key === issue)) return false;
+      if (words.length && codeOnly) return hasExactCode({ sku: r.code, barcode: r.barcode }, search.value);
       if (words.length) { const hay = `${nameKey(r.name)} ${(r.code ?? "").toLowerCase()} ${r.barcode ?? ""}`; if (!words.every((w) => hay.includes(w))) return false; }
       return true;
     });
@@ -281,7 +285,7 @@ export default function ProductRadarPage() {
     };
     const s: Sort = sort === "health" && view === "publicar" ? "publish" : sort === "health" && view === "quietos" ? "value" : sort;
     return list.sort(order[s]);
-  }, [base, rows, data, view, issue, search.value, sort, twins, taskFilter]);
+  }, [base, rows, data, view, issue, search.value, sort, twins, taskFilter, codeOnly]);
 
   const catName = useMemo(() => new Map((data?.categories ?? []).map((c) => [c.id, c.name])), [data]);
   const pointName = useMemo(() => new Map((data?.points ?? []).map((c) => [c.id, c.name])), [data]);
@@ -539,6 +543,7 @@ export default function ProductRadarPage() {
                       </button>
                     ) : null}
                   </div>
+                  <CodeToggle className="h-auto rounded-2xl" />
                   <ProductPhotoButton
                     storeId={storeId}
                     label="Foto"

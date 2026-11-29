@@ -9,6 +9,8 @@ import { Btn, Empty, Panel, StatusPill, dateTime, inputClass, inputStyle, money,
 import { emptyFilters, filtersActive, quickRange, type PurchaseFilters, type PurchaseRow, type usePurchaseSearch } from "./purchase-search";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { exportTable } from "@/lib/data/export-file";
 
 type Search = ReturnType<typeof usePurchaseSearch>;
@@ -251,8 +253,11 @@ function Marked({ text, words }: { text: string; words: string[] }) {
 function ItemsTable({ items, term, hitIds, storeId }: { items: Item[]; term: string; hitIds: Set<string>; storeId?: string }) {
   const [local, setLocal] = useState(term);
   const [onlyHits, setOnlyHits] = useState(false);
+  const [codeOnly] = useCodeSearch();
   const words = foldText(local).split(/\s+/).filter((w) => w.length >= 2);
   const matches = (it: Item) => {
+    // Casilla «Código»: solo el código exacto.
+    if (codeOnly && local.trim()) return Boolean(it.products) && hasExactCode(it.products as { sku?: string | null }, local);
     // Coincide si es el producto que trajo la búsqueda, o si su nombre/código tiene todas las palabras escritas aquí.
     if (local === term && hitIds.has(it.product_id)) return true;
     if (!words.length) return false;
@@ -275,6 +280,7 @@ function ItemsTable({ items, term, hitIds, storeId }: { items: Item[]; term: str
           placeholder={`🔍 Buscar en esta factura (${items.length} productos)`}
           aria-label="Buscar en esta factura"
         />
+        <CodeToggle compact />
         <ProductPhotoButton storeId={storeId} onlyIds={items.map((i) => i.product_id)} pickLabel="Buscar" compact className="py-1.5" onPick={(h) => setLocal(photoFilterText(h))} />
         {words.length || (local === term && hitIds.size) ? (
           <span className="text-xs font-semibold" style={{ color: hits ? "#facc15" : "var(--t-muted)" }}>

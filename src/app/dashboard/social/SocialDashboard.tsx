@@ -2,6 +2,9 @@
 import { m as motion } from "framer-motion";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
+import { applyCodeFilter, codeFilter } from "@/lib/products/code-search";
 import Link from "next/link";
 import { storeHref } from "@/lib/share/store-path";
 import {
@@ -141,6 +144,7 @@ export default function SocialDashboard() {
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [productSearch, setProductSearch] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [productOptions, setProductOptions] = useState<ProductOption[]>([]);
   const [productId, setProductId] = useState("");
   const [eligibleCampaignIds, setEligibleCampaignIds] = useState<string[]>([]);
@@ -341,7 +345,9 @@ export default function SocialDashboard() {
         .eq("store_id", store.id)
         .order("name", { ascending: true })
         .limit(20);
-      for (const filter of ilikeTokenFilters(["name", "sku"], productSearch)) query = query.or(filter);
+      // Casilla «Código»: solo el código exacto.
+      if (codeOnly && productSearch.trim()) query = applyCodeFilter(query, await codeFilter(store.id, productSearch));
+      else for (const filter of ilikeTokenFilters(["name", "sku"], productSearch)) query = query.or(filter);
       const { data, error: productError } = await query;
       if (cancelled) return;
       if (productError) {
@@ -362,7 +368,7 @@ export default function SocialDashboard() {
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [campaignProductIds, productId, productSearch, store]);
+  }, [campaignProductIds, productId, productSearch, store, codeOnly]);
 
   useEffect(() => {
     if (!store || !chosenProduct) {
@@ -960,6 +966,7 @@ export default function SocialDashboard() {
               <Search className="absolute left-3 top-3.5 opacity-40" size={17} />
               <input className={`${fieldClass} pl-10`} value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Busca productos para incluir…" />
             </div>
+            <CodeToggle />
             <ProductPhotoButton storeId={store?.id} activeOnly pickLabel="Buscar" onPick={(h) => setProductSearch(photoFilterText(h))} />
           </div>
           <div className="grid max-h-80 gap-2 overflow-auto sm:grid-cols-2 xl:grid-cols-3">

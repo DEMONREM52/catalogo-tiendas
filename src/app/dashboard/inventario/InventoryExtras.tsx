@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
+import { applyCodeFilter, codeFilter } from "@/lib/products/code-search";
 import { createPortal } from "react-dom";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { DateField } from "@/components/forms/Fields";
@@ -160,15 +163,20 @@ export function ExpiryTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: Wareho
     return () => { alive = false; };
   }, [ctx.storeId, days, tick]);
 
+  const [codeOnly] = useCodeSearch();
   useEffect(() => {
     const term = q.trim().replace(/[,()*%\\"]/g, " ");
-    if (term.length < 2) { const t = window.setTimeout(() => setHits([]), 0); return () => window.clearTimeout(t); }
+    if (term.length < (codeOnly ? 1 : 2)) { const t = window.setTimeout(() => setHits([]), 0); return () => window.clearTimeout(t); }
     const t = window.setTimeout(() => {
-      void supabaseBrowser().from("products").select("id,name,sku").eq("store_id", ctx.storeId).or(`name.ilike.*${term}*,sku.ilike.*${term}*,barcode.ilike.*${term}*`).limit(8)
-        .then(({ data: r }) => setHits((r ?? []) as typeof hits));
+      void (async () => {
+        const base = supabaseBrowser().from("products").select("id,name,sku").eq("store_id", ctx.storeId);
+        const query = codeOnly ? applyCodeFilter(base, await codeFilter(ctx.storeId, q)) : base.or(`name.ilike.*${term}*,sku.ilike.*${term}*,barcode.ilike.*${term}*`);
+        const { data: r } = await query.limit(8);
+        setHits((r ?? []) as typeof hits);
+      })();
     }, searchDelay(term));
     return () => window.clearTimeout(t);
-  }, [q, ctx.storeId]);
+  }, [q, ctx.storeId, codeOnly]);
 
   async function close(l: Lot, status: "sold" | "removed" | "damaged") {
     const { data: r, error: e } = await supabaseBrowser().rpc("erp_lot_close", { p_lot: l.id, p_status: status, p_note: null });
@@ -197,6 +205,7 @@ export function ExpiryTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: Wareho
           <div className="relative sm:col-span-2">
             <div className="flex gap-2">
               <input className={`${inputClass} min-w-0 flex-1`} style={inputStyle} placeholder="Producto…" value={form.product_id ? form.name : q} onChange={(e) => { setForm({ ...form, product_id: "", name: "" }); setQ(e.target.value); }} />
+              <CodeToggle />
               <ProductPhotoButton storeId={ctx.storeId} activeOnly onPick={(h) => { setForm({ ...form, product_id: h.id, name: h.name }); setHits([]); }} />
             </div>
             {hits.length && !form.product_id ? (

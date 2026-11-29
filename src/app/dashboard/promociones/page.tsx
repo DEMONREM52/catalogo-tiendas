@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
+import { applyCodeFilter, codeFilter } from "@/lib/products/code-search";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { getDashboardStore, hasStorePermission } from "@/lib/store-utils";
@@ -28,15 +31,21 @@ const missing = (e: { message: string } | null) => Boolean(e && /Could not find 
 
 function useProductSearch(storeId: string | null, q: string) {
   const [hits, setHits] = useState<Hit[]>([]);
+  const [codeOnly] = useCodeSearch();
   useEffect(() => {
     const term = q.trim().replace(/[,()*%\\"]/g, " ");
-    if (!storeId || term.length < 2) { const t = window.setTimeout(() => setHits([]), 0); return () => window.clearTimeout(t); }
+    if (!storeId || term.length < (codeOnly ? 1 : 2)) { const t = window.setTimeout(() => setHits([]), 0); return () => window.clearTimeout(t); }
     const t = window.setTimeout(() => {
-      void supabaseBrowser().from("products").select("id,name,sku,price_3").eq("store_id", storeId).eq("active", true)
-        .or(`name.ilike.*${term}*,sku.ilike.*${term}*,barcode.ilike.*${term}*`).order("name").limit(10).then(({ data }) => setHits((data ?? []) as Hit[]));
+      void (async () => {
+        const base = supabaseBrowser().from("products").select("id,name,sku,price_3").eq("store_id", storeId).eq("active", true);
+        // Casilla «Código»: solo el código exacto.
+        const query = codeOnly ? applyCodeFilter(base, await codeFilter(storeId, q, true)) : base.or(`name.ilike.*${term}*,sku.ilike.*${term}*,barcode.ilike.*${term}*`);
+        const { data } = await query.order("name").limit(10);
+        setHits((data ?? []) as Hit[]);
+      })();
     }, searchDelay(term));
     return () => window.clearTimeout(t);
-  }, [storeId, q]);
+  }, [storeId, q, codeOnly]);
   return hits;
 }
 
@@ -159,6 +168,7 @@ function Promotions({ storeId, promos, cats, points, names, onChanged }: { store
             <div className="relative">
               <div className="flex gap-2">
                 <input className={`${field} min-w-0 flex-1`} style={fs} placeholder="Buscar producto para agregar…" value={q} onChange={(e) => setQ(e.target.value)} />
+                <CodeToggle />
                 <ProductPhotoButton storeId={storeId} activeOnly pickLabel="Agregar" onPick={(h) => { if (!form.products.some((p) => p.id === h.id)) setForm({ ...form, products: [...form.products, { id: h.id, name: h.name, sku: h.sku ?? null, price_3: h.price ?? null }] }); }} />
               </div>
               {hits.length ? (
@@ -243,6 +253,7 @@ function Combos({ storeId, combos, onChanged }: { storeId: string; combos: Combo
         <div className="relative">
           <div className="flex gap-2">
             <input className={`${field} min-w-0 flex-1`} style={fs} placeholder="Buscar producto para el combo…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <CodeToggle />
             <ProductPhotoButton storeId={storeId} activeOnly pickLabel="Agregar" onPick={(h) => setItems((c) => (c.some((x) => x.id === h.id) ? c : [...c, { id: h.id, name: h.name, sku: h.sku ?? null, price_3: h.price ?? null, qty: 1 }]))} />
           </div>
           {hits.length ? (

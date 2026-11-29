@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from "react-dom";
 import { AnimatePresence, m as motion } from "framer-motion";
 import { Check, ListChecks, Search, Undo2, X } from "lucide-react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { startPoll } from "@/lib/net/poll";
@@ -40,6 +42,7 @@ export function GroupPicking({ ids: idsIn, batch, onClose, onOpen, onChanged }: 
   const [error, setError] = useState<string | null>(null);
   const [onlyPending, setOnlyPending] = useState(false);
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [busy, setBusy] = useState<string | null>(null);
 
   const loadChecks = useCallback(async () => {
@@ -117,7 +120,7 @@ export function GroupPicking({ ids: idsIn, batch, onClose, onOpen, onChanged }: 
   const words = fold(q.trim()).split(/\s+/).filter(Boolean);
   const shown = rows
     .filter((r) => !onlyPending || !isDone(r))
-    .filter((r) => !words.length || words.every((w) => fold(`${r.name} ${r.sku ?? ""}`).includes(w)));
+    .filter((r) => !words.length || (codeOnly ? hasExactCode(r, q) : words.every((w) => fold(`${r.name} ${r.sku ?? ""}`).includes(w))));
   // Lo chuleado baja al final: lo que falta queda arriba, a la mano.
   const ordered = [...shown.filter((r) => !isDone(r)), ...shown.filter(isDone)];
   const thumbs = useThumbs(rows.map((r) => r.product_id));
@@ -263,6 +266,7 @@ export function GroupPicking({ ids: idsIn, batch, onClose, onOpen, onChanged }: 
                 </div>
                 <label className="mt-2 flex items-center gap-2 rounded-xl border px-3 py-2" style={{ borderColor: q ? "var(--t-accent)" : "var(--t-card-border)", background: "var(--t-card-bg)" }}>
                   <Search size={15} style={{ color: "var(--t-muted)" }} />
+                  <CodeToggle compact className="order-last h-7" />
                   <input value={q} onChange={(e) => setQ(e.target.value)} type="search" enterKeyHint="done" placeholder="Buscar en la lista (nombre o referencia)…"
                     onKeyDown={(e) => {
                       // Enter no chulea nada (2026-11-27): escribir o pistolear solo filtra; se marca tocando el producto.

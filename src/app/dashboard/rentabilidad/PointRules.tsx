@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { AnimatePresence } from "framer-motion";
 import { Check, Clock, History, Plus, Search, Settings2, ShieldCheck, Tags, X } from "lucide-react";
 import Swal from "@/lib/swal";
@@ -199,6 +201,7 @@ function RuleDialog({ storeId, points, settings, onClose, onSaved }: { storeId: 
   const [to, setTo] = useState("");
   const [reason, setReason] = useState("");
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [products, setProducts] = useState<Prod[]>([]);
   const [cats, setCats] = useState<Cat[]>([]);
   const [target, setTarget] = useState<{ id: string; name: string } | null>(null);
@@ -230,8 +233,9 @@ function RuleDialog({ storeId, points, settings, onClose, onSaved }: { storeId: 
 
   const found = useMemo(() => {
     if (!q.trim()) return [];
-    return scope === "product" ? smartFilter(products, q, (p) => `${p.name} ${p.sku ?? ""}`).slice(0, 8).map((p) => ({ id: p.id, name: p.name })) : smartFilter(cats, q, (c) => c.name).slice(0, 8);
-  }, [q, scope, products, cats]);
+    if (scope === "product") return (codeOnly ? products.filter((p) => hasExactCode(p, q)) : smartFilter(products, q, (p) => `${p.name} ${p.sku ?? ""}`)).slice(0, 8).map((p) => ({ id: p.id, name: p.name }));
+    return smartFilter(cats, q, (c) => c.name).slice(0, 8);
+  }, [q, scope, products, cats, codeOnly]);
 
   const product = scope === "product" && target ? products.find((p) => p.id === target.id) : undefined;
   const approver = settings.can_approve;
@@ -280,7 +284,8 @@ function RuleDialog({ storeId, points, settings, onClose, onSaved }: { storeId: 
           ) : (
             <div className="relative mt-2">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 opacity-60" />
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={scope === "product" ? "Buscar producto por nombre o código…" : "Buscar categoría…"} className="w-full rounded-xl border py-2 pr-3 text-sm outline-none" style={{ ...inputStyle, paddingLeft: "2.1rem" }} />
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={scope === "product" ? "Buscar producto por nombre o código…" : "Buscar categoría…"} className="w-full rounded-xl border py-2 pr-3 text-sm outline-none" style={{ ...inputStyle, paddingLeft: "2.1rem", paddingRight: scope === "product" ? "6.5rem" : undefined }} />
+              {scope === "product" ? <CodeToggle compact className="absolute right-1 top-1" /> : null}
               {found.length ? (
                 <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">
                   {found.map((f) => <li key={f.id}><button type="button" onClick={() => setTarget(f)} className="w-full truncate rounded-lg border px-3 py-1.5 text-left text-sm" style={{ borderColor: "var(--t-card-border)" }}>{f.name}</button></li>)}

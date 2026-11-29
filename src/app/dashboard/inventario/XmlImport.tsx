@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
 import { createPortal } from "react-dom";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { parseDianInvoice, xmlFromZip, type DianInvoice } from "@/lib/purchases/dian-xml";
@@ -264,6 +265,7 @@ export function ProductChooser({ storeId, initial, onPick, onCancel }: { storeId
       <div className="flex gap-1">
         <input autoFocus className={inputClass} style={inputStyle} value={q} onChange={(e) => { setQ(e.target.value); keys.reset(); }} placeholder="Buscar producto, SKU o código"
           autoComplete="off" onKeyDown={keys.onKeyDown} data-product-search />
+        <CodeToggle />
         <ScanButton onCode={(c) => { setQ(c); keys.reset(); }} className="px-2" />
         <ProductPhotoButton storeId={storeId} compact className="px-2" pickLabel="Asociar" onPick={async (h) => { const row = await productHitFromPhoto(storeId, h, null, false, true); if (row) onPick(row); }} />
         <button type="button" className="px-2 text-xs" onClick={onCancel}>✕</button>

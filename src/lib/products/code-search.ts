@@ -50,3 +50,29 @@ export async function exactCodeSearch<T extends { id: string }>(
   }
   return [...found.values()].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
+
+/** Un id que no existe: para pedir «ninguno» con `.in("id", …)`. */
+const NO_ID = "00000000-0000-0000-0000-000000000000";
+
+/** Qué productos tienen ese código: sus ids o, sin la función en la base, un filtro de PostgREST. */
+export type CodeFilter = { ids: string[] } | { or: string };
+
+export async function codeFilter(storeId: string, term: string, activeOnly = false): Promise<CodeFilter> {
+  const hits = await lookupCode(storeId, term, activeOnly);
+  if (hits) return { ids: hits.length ? hits.map((h) => h.id) : [NO_ID] };
+  // Sin la función: código o código de barras idénticos (y el N.º interno si es un número).
+  const t = term.trim().replace(/[,()*%]/g, "");
+  const or = [`sku.ilike.${t}`, `barcode.eq.${t}`];
+  if (/^\d{1,9}$/.test(t)) or.push(`product_no.eq.${t}`);
+  return { or: or.join(",") };
+}
+
+type CodeFilterable<Q> = { in(column: string, values: readonly string[]): Q; or(filters: string): Q };
+
+/**
+ * Para consultas directas a «products»: deja solo los productos del filtro. Es síncrona a propósito:
+ * una consulta de Supabase devuelta por una función async se ejecutaría sola (es «thenable»).
+ */
+export function applyCodeFilter<Q extends CodeFilterable<Q>>(query: Q, f: CodeFilter): Q {
+  return "ids" in f ? query.in("id", f.ids) : query.or(f.or);
+}

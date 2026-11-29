@@ -2,6 +2,9 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useMemo, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
+import { exactCodeSearch } from "@/lib/products/code-search";
 import { AnimatePresence, m as motion } from "framer-motion";
 import { CheckCheck, Eye, EyeOff, Loader2, MapPin, PackageMinus, PackagePlus, Search, Star, X } from "lucide-react";
 import Swal from "@/lib/swal";
@@ -86,6 +89,7 @@ export function ProductsTab({
   pointPending: boolean;
 }) {
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [category, setCategory] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [stock, setStock] = useState<StockFilter>(pointName ? "with" : "all");
@@ -100,6 +104,41 @@ export function ProductsTab({
 
   useEffect(() => {
     let alive = true;
+    // Casilla «Código»: solo el código exacto, en una sola página.
+    if (codeOnly && q.trim()) {
+      const timer = window.setTimeout(() => {
+        setLoading(true);
+        void (async () => {
+          type Payload = { total: number; items: Item[]; counts: Counts; stock: StockCounts };
+          let first: Payload | null = null;
+          try {
+            const found = await exactCodeSearch(draft.store_id, q, async (t) => {
+              const { data, error: rpcError } = await supabaseBrowser().rpc("catalog_admin_products", {
+                p_catalog: catalogId, p_q: t, p_category: category || null, p_filter: filter, p_stock: stock, p_limit: PAGE, p_offset: 0,
+              });
+              if (rpcError) throw rpcError;
+              first ??= data as Payload;
+              return (data as Payload).items ?? [];
+            });
+            if (!alive) return;
+            const base = first as Payload | null;
+            setError("");
+            setItems(found);
+            setTotal(found.length);
+            setCounts(base?.counts ?? null);
+            setStockCounts(base?.stock ?? null);
+          } catch (e) {
+            if (alive) setError(rpcErrorText(e as Parameters<typeof rpcErrorText>[0]));
+          } finally {
+            if (alive) setLoading(false);
+          }
+        })();
+      }, 260);
+      return () => {
+        alive = false;
+        window.clearTimeout(timer);
+      };
+    }
     const timer = window.setTimeout(() => {
       setLoading(true);
       void supabaseBrowser()
@@ -128,7 +167,7 @@ export function ProductsTab({
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [catalogId, q, category, filter, stock, refreshKey]);
+  }, [catalogId, q, category, filter, stock, refreshKey, codeOnly, draft.store_id]);
 
   async function loadMore() {
     setLoadingMore(true);
@@ -272,6 +311,7 @@ export function ProductsTab({
             </button>
           ) : null}
         </div>
+        <CodeToggle />
         <ProductPhotoButton storeId={draft.store_id} pickLabel="Ver en el catálogo" onPick={(h) => setQ(photoFilterText(h))} />
         </div>
         <select className={inputCls} style={inputStyle} value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoría">

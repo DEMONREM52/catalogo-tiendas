@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Check, Minus, Plus, Search, X } from "lucide-react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { ZoomableThumb } from "@/components/ui/ZoomableImage";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
 
@@ -39,6 +41,7 @@ export function ReceiveChecklist({
 }) {
   const [checked, setChecked] = useState<Set<string>>(() => new Set(readChecked(storageKey)));
   const [query, setQuery] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [onlyPending, setOnlyPending] = useState(false);
 
   useEffect(() => {
@@ -68,7 +71,7 @@ export function ReceiveChecklist({
   // Lo que falta contar arriba; lo contado baja (en verde).
   const shown = [...items.filter((i) => !checked.has(i.id)), ...items.filter((i) => checked.has(i.id))]
     .filter((i) => !onlyPending || !checked.has(i.id))
-    .filter((i) => !words.length || words.every((w) => fold(`${i.name} ${i.sku ?? ""}`).includes(w)));
+    .filter((i) => !words.length || (codeOnly ? hasExactCode(i, query) : words.every((w) => fold(`${i.name} ${i.sku ?? ""}`).includes(w))));
   const missing = items.reduce((s, i) => s + Math.max(0, i.sent - qty(i)), 0);
   const extra = items.reduce((s, i) => s + Math.max(0, qty(i) - i.sent), 0);
   const all = items.length > 0 && done === items.length;
@@ -104,6 +107,7 @@ export function ReceiveChecklist({
               placeholder="Buscar por nombre o código…" aria-label="Buscar producto"
               className="min-w-0 flex-1 bg-transparent text-sm outline-none" style={{ padding: 0, border: 0, minHeight: 0 }}
             />
+            <CodeToggle compact className="order-last h-7" />
             {query ? (
               <>
                 <span className="shrink-0 text-[11px] font-bold tabular-nums" style={{ color: "var(--t-muted)" }}>{shown.length}</span>

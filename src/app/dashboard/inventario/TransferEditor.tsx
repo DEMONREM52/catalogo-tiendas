@@ -7,6 +7,8 @@ import { ProductPicker, ProductSearchModal, Thumb, useThumbs } from "./LineEdito
 import { Btn, errorMessage, toast, type ProductHit } from "./shared";
 import { friendlyStockError } from "@/lib/stock/live-stock";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 
 /**
  * Corregir un traslado en tránsito antes de que lo revisen (20261217): cantidades, quitar y agregar productos.
@@ -26,6 +28,7 @@ export function TransferEditor({ transferId, storeId, fromId, fromName, toId, to
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState(false);
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [flashId, setFlashId] = useState<string | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   const focusId = useRef<string | null>(null);
@@ -78,7 +81,7 @@ export function TransferEditor({ transferId, storeId, fromId, fromName, toId, to
   const addedQty = Object.fromEntries(lines.map((l) => [l.product_id, l.qty]));
   const units = lines.reduce((s, l) => s + l.qty, 0);
   const fold = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const shown = q.trim() ? lines.filter((l) => fold(`${l.name} ${l.sku ?? ""}`).includes(fold(q.trim()))) : lines;
+  const shown = !q.trim() ? lines : codeOnly ? lines.filter((l) => hasExactCode(l, q)) : lines.filter((l) => fold(`${l.name} ${l.sku ?? ""}`).includes(fold(q.trim())));
 
   async function save() {
     if (!changed) return onClose();
@@ -133,6 +136,7 @@ export function TransferEditor({ transferId, storeId, fromId, fromName, toId, to
         <div className="flex gap-2">
           <input className="min-w-0 flex-1 rounded-xl border bg-transparent px-3 py-2 text-xs outline-none" style={{ ...box, color: "var(--t-text)" }}
             value={q} onChange={(e) => setQ(e.target.value)} placeholder={`🔍 Buscar dentro de este traslado (${lines.length} productos)`} aria-label="Buscar en el traslado" />
+          <CodeToggle compact />
           <ProductPhotoButton storeId={storeId} onlyIds={lines.map((l) => l.product_id)} pickLabel="Buscar" compact onPick={(h) => setQ(photoFilterText(h))} />
         </div>
       ) : null}

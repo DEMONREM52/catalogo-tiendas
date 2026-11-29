@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { DateField } from "@/components/forms/Fields";
 import { cardStyle, type Point } from "./shared";
@@ -30,6 +32,7 @@ export function ProductMargins({ storeId, points }: { storeId: string; points: P
   const [sort, setSort] = useState<keyof typeof SORTS>("profit");
   const [onlyFlag, setOnlyFlag] = useState(false);
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [data, setData] = useState<Result | null>(null);
   const [low, setLow] = useState<Low[] | null>(null);
   const [error, setError] = useState("");
@@ -58,11 +61,11 @@ export function ProductMargins({ storeId, points }: { storeId: string; points: P
     let list = [...(data?.items ?? [])];
     if (onlyFlag) list = list.filter((i) => i.sells_but_low);
     const w = q.trim().toLowerCase();
-    if (w) list = list.filter((i) => `${i.name} ${i.sku ?? ""}`.toLowerCase().includes(w));
+    if (w) list = list.filter((i) => (codeOnly ? hasExactCode(i, w) : `${i.name} ${i.sku ?? ""}`.toLowerCase().includes(w)));
     const m = (i: Item) => Number(i.margin ?? -999);
     list.sort((a, b) => sort === "profit" ? b.profit - a.profit : sort === "qty" ? b.qty - a.qty : sort === "margin" ? m(b) - m(a) : m(a) - m(b));
     return list;
-  }, [data, onlyFlag, q, sort]);
+  }, [data, onlyFlag, q, sort, codeOnly]);
   const flagged = (data?.items ?? []).filter((i) => i.sells_but_low).length;
 
   function exportCsv() {
@@ -87,6 +90,7 @@ export function ProductMargins({ storeId, points }: { storeId: string; points: P
           {points.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar producto…" className="min-w-40 flex-1 rounded-xl border px-3 py-2 text-sm" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)", color: "var(--t-text)" }} />
+        <CodeToggle />
         <ProductPhotoButton storeId={storeId} pickLabel="Ver" onPick={(h) => setQ(h.name)} />
         {shown.length ? <button type="button" onClick={exportCsv} className="rounded-xl border px-3 py-2 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>⬇️ Exportar</button> : null}
       </div>

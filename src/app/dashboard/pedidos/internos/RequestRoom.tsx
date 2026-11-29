@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, m as motion } from "framer-motion";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { ArrowDown, ArrowUp, ArrowRight, Ban, Bell, BellOff, Check, ListChecks, PackagePlus, Trash, Camera, Phone, Search, Video, ExternalLink, Image as ImageIcon, Loader2, Lock, MessageCircle, Mic, Music, Package, Paperclip, Send, Trash2, Truck, X } from "lucide-react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -64,6 +66,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   const [checks, setChecks] = useState<Array<{ item_id: string; side: "pack" | "receive"; by: string | null; at: string }>>([]);
   const [onlyPending, setOnlyPending] = useState(false);
   const [itemQuery, setItemQuery] = useState("");
+  const [codeOnly] = useCodeSearch();
   // Celular: el buscador de la lista se abre con 🔍 (así la barra fija ocupa poco).
   const [searchOpen, setSearchOpen] = useState(false);
   // Celular: la ruta y los datos van en una línea; tocándolos se ven completos.
@@ -523,7 +526,9 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   const foldText = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const queryWords = foldText(itemQuery.trim()).split(/\s+/).filter(Boolean);
   const boxDist = data && boxes.data?.boxes.length ? distribution(data.items.map((i) => ({ id: i.id, toSend: i.qty_approved ?? i.qty_requested })), boxes.data.boxes) : null;
-  const shownItems = queryWords.length ? filteredByComments.filter((i) => { const h = foldText(`${i.name} ${i.sku ?? ""}`); return queryWords.every((w) => h.includes(w)); }) : filteredByComments;
+  const shownItems = !queryWords.length ? filteredByComments
+    : codeOnly ? filteredByComments.filter((i) => hasExactCode(i, itemQuery))
+    : filteredByComments.filter((i) => { const h = foldText(`${i.name} ${i.sku ?? ""}`); return queryWords.every((w) => h.includes(w)); });
   async function toggleCheck(itemId: string) {
     if (!canCheck || !data) return;
     const on = !checked.has(itemId);
@@ -646,6 +651,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
                 if (e.key === "Escape") setItemQuery("");
               }}
               placeholder="Buscar en este pedido (nombre o referencia)…" data-product-search className="min-w-0 flex-1 bg-transparent text-sm outline-none" style={{ padding: 0, border: 0, minHeight: 0 }} />
+            <CodeToggle compact className="h-7" />
             {itemQuery ? (
               <>
                 <span className="shrink-0 text-[11px] font-bold tabular-nums" style={{ color: "var(--t-muted)" }}>{shownItems.length}</span>

@@ -10,6 +10,8 @@ import { downloadXlsx } from "@/lib/data/xlsx";
 import type { Line } from "./LineEditor";
 import { Btn, Panel, dateTime, money, toast } from "./shared";
 import { debtAfterText } from "./PointDebtAdjust";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 
 /** Lo que el sistema dice que hay en la bodega (20261340). */
 export type StockItem = {
@@ -185,6 +187,7 @@ export function AuditProgress({ items, lines, warehouseName, error, onAdd, onRel
   const [open, setOpen] = useState(false);
   const [showRecent, setShowRecent] = useState(false);
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [limit, setLimit] = useState(40);
   const { missing, recent, units, pending } = useMemo(() => splitMissing(items, lines), [items, lines]);
   // Inventario inicial: TODO lo que no está en la lista se saca (también lo contado hace poco).
@@ -198,7 +201,7 @@ export function AuditProgress({ items, lines, warehouseName, error, onAdd, onRel
   const pct = total ? Math.round((lines.length / total) * 100) : 100;
   const source = showRecent ? [...missing, ...recent] : missing;
   const term = q.trim().toLowerCase();
-  const shown = term ? source.filter((i) => `${i.name} ${i.sku ?? ""} ${i.barcode ?? ""}`.toLowerCase().includes(term)) : source;
+  const shown = !term ? source : codeOnly ? source.filter((i) => hasExactCode(i, term)) : source.filter((i) => `${i.name} ${i.sku ?? ""} ${i.barcode ?? ""}`.toLowerCase().includes(term));
 
   async function count(item: StockItem) {
     const qty = await askCounted(item);
@@ -232,6 +235,7 @@ export function AuditProgress({ items, lines, warehouseName, error, onAdd, onRel
           <div className="flex flex-wrap items-center gap-2">
             <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(40); }} placeholder="Buscar en lo que falta: nombre o código"
               className="min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm outline-none" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)", color: "var(--t-text)" }} />
+            <CodeToggle compact />
             {recent.length ? (
               <label className="inline-flex items-center gap-1.5 text-xs">
                 <input type="checkbox" checked={showRecent} onChange={(e) => setShowRecent(e.target.checked)} /> Ver también lo contado hace poco ({n0(recent.length)})
@@ -288,10 +292,11 @@ function StartProgress({ lines, out, warehouseName, onAdd, onReload }: {
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [limit, setLimit] = useState(40);
   const units = out.reduce((s, i) => s + i.qty, 0);
   const term = q.trim().toLowerCase();
-  const shown = term ? out.filter((i) => `${i.name} ${i.sku ?? ""} ${i.barcode ?? ""}`.toLowerCase().includes(term)) : out;
+  const shown = !term ? out : codeOnly ? out.filter((i) => hasExactCode(i, term)) : out.filter((i) => `${i.name} ${i.sku ?? ""} ${i.barcode ?? ""}`.toLowerCase().includes(term));
   const red = "#ef4444";
   return (
     <div className="mt-3 rounded-2xl border-2 p-3" style={{ borderColor: out.length ? `color-mix(in oklab, ${red} 60%, transparent)` : "color-mix(in oklab, #10b981 45%, var(--t-card-border))", background: out.length ? `color-mix(in oklab, ${red} 6%, transparent)` : undefined }}>
@@ -314,6 +319,7 @@ function StartProgress({ lines, out, warehouseName, onAdd, onReload }: {
           <div className="flex flex-wrap items-center gap-2">
             <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(40); }} placeholder="Buscar en lo que se saca: nombre o código"
               className="min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm outline-none" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)", color: "var(--t-text)" }} />
+            <CodeToggle compact />
             <button type="button" className="text-xs underline" style={{ color: "var(--t-muted)" }} onClick={onReload}>Actualizar</button>
           </div>
           {shown.length === 0 ? <p className="py-3 text-center text-xs" style={{ color: "var(--t-muted)" }}>Nada con ese nombre en lo que se saca.</p> : null}
@@ -370,6 +376,7 @@ function AuditReportSheet({ auditId, onClose, onChanged }: { auditId: string; on
   const [d, setD] = useState<AuditDetail | null>(null);
   const [tab, setTab] = useState<"short" | "over" | "uncounted" | "removed">("short");
   const [q, setQ] = useState("");
+  const [codeOnly] = useCodeSearch();
   const [version, setVersion] = useState(0);
   const [reverting, setReverting] = useState(false);
   useEffect(() => {
@@ -390,8 +397,8 @@ function AuditReportSheet({ auditId, onClose, onChanged }: { auditId: string; on
   const overRows = d?.diffs.filter((x) => x.diff > 0) ?? [];
   const removedRows = d?.removed ?? [];
   const term = q.trim().toLowerCase();
-  const unc = (d?.uncounted ?? []).filter((u) => !term || `${u.name} ${u.sku ?? ""}`.toLowerCase().includes(term));
-  const rem = removedRows.filter((u) => !term || `${u.name} ${u.sku ?? ""}`.toLowerCase().includes(term));
+  const unc = (d?.uncounted ?? []).filter((u) => !term || (codeOnly ? hasExactCode(u, term) : `${u.name} ${u.sku ?? ""}`.toLowerCase().includes(term)));
+  const rem = removedRows.filter((u) => !term || (codeOnly ? hasExactCode(u, term) : `${u.name} ${u.sku ?? ""}`.toLowerCase().includes(term)));
   const stillPending = d?.uncounted.filter((u) => u.still_pending).length ?? 0;
   const title = a ? `${start ? "Inventario inicial" : "Auditoría"} · ${a.warehouse}` : "Auditoría";
   const netUnits = a ? a.over_units - a.short_units - (a.removed_units ?? 0) : 0;
@@ -542,8 +549,11 @@ function AuditReportSheet({ auditId, onClose, onChanged }: { auditId: string; on
               </div>
               {tab === "removed" ? (
                 <div className="space-y-1.5">
+                  <div className="flex gap-2">
                   <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar en lo que se sacó"
-                    className="w-full rounded-xl border px-3 py-2 text-sm outline-none" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)", color: "var(--t-text)" }} />
+                    className="min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm outline-none" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)", color: "var(--t-text)" }} />
+                  <CodeToggle />
+                  </div>
                   {rem.slice(0, 300).map((u) => (
                     <div key={u.product_id} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm" style={{ borderColor: "color-mix(in oklab, #ef4444 35%, var(--t-card-border))" }}>
                       <span className="min-w-0 flex-1">
@@ -574,8 +584,11 @@ function AuditReportSheet({ auditId, onClose, onChanged }: { auditId: string; on
                 </div>
               ) : (
                 <div className="space-y-1.5">
+                  <div className="flex gap-2">
                   <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar en lo que quedó sin contar"
-                    className="w-full rounded-xl border px-3 py-2 text-sm outline-none" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)", color: "var(--t-text)" }} />
+                    className="min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm outline-none" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)", color: "var(--t-text)" }} />
+                  <CodeToggle />
+                  </div>
                   {unc.slice(0, 300).map((u) => (
                     <div key={u.product_id} className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm" style={{ borderColor: "var(--t-card-border)" }}>
                       <span className="min-w-0 flex-1">

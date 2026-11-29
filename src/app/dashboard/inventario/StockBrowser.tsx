@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
+import { exactCodeSearch } from "@/lib/products/code-search";
 import { Download, Filter, RotateCcw, Search, X } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Thumb } from "./LineEditor";
@@ -39,6 +42,7 @@ const field = `${inputClass}`;
 /** Existencias con filtros: punto, categoría, estado, costo, orden, exportar y totales del resultado. */
 export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: Warehouse[] }) {
   const active = warehouses.filter((w) => w.active && (!ctx.pointId || w.id === ctx.pointId));
+  const [codeOnly] = useCodeSearch();
   const [f, setF] = useState<Filters>(() => {
     try {
       const saved = { ...DEFAULTS, ...(JSON.parse(window.localStorage.getItem(STORAGE) ?? "{}") as Partial<Filters>), q: "" };
@@ -75,15 +79,29 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
   }, [ctx.storeId]);
 
   async function fetchPage(limit: number, offset: number): Promise<Result | null> {
+    // Casilla «Código»: solo el código exacto, en una sola página.
+    if (codeOnly && f.q.trim()) {
+      if (offset > 0) return { total: 0, units: 0, value: 0, negative: 0, out: 0, rows: [] };
+      const rows = await exactCodeSearch(ctx.storeId, f.q, async (t) => (await fetchPageFor(t, 50, 0))?.rows ?? []);
+      return {
+        total: rows.length, units: rows.reduce((s, r) => s + r.qty, 0),
+        value: rows.some((r) => r.cost_price === null) ? null : rows.reduce((s, r) => s + Math.max(r.qty, 0) * Number(r.cost_price), 0),
+        negative: rows.filter((r) => r.qty < 0).length, out: rows.filter((r) => r.qty === 0).length, rows,
+      };
+    }
+    return fetchPageFor(f.q, limit, offset);
+  }
+
+  async function fetchPageFor(q: string, limit: number, offset: number): Promise<Result | null> {
     const { data: res, error } = await supabaseBrowser().rpc("erp_stock_browse", {
-      p_store: ctx.storeId, p_q: f.q || null, p_category: f.category || null, p_warehouse: warehouse || null, p_status: f.status,
+      p_store: ctx.storeId, p_q: q || null, p_category: f.category || null, p_warehouse: warehouse || null, p_status: f.status,
       p_low: f.low, p_cost: f.cost, p_active: f.active, p_sort: f.sort, p_limit: limit, p_offset: offset,
     });
     if (!error) return res as Result;
     if (/erp_stock_browse|Could not find the function|schema cache/i.test(error.message)) {
       // Respaldo mientras no se ejecuta la migración: búsqueda básica.
       setLegacy(true);
-      const old = await supabaseBrowser().rpc("erp_stock_page", { p_store: ctx.storeId, p_q: f.q, p_only_low: f.status === "low", p_limit: Math.min(limit, 100), p_offset: offset });
+      const old = await supabaseBrowser().rpc("erp_stock_page", { p_store: ctx.storeId, p_q: q, p_only_low: f.status === "low", p_limit: Math.min(limit, 100), p_offset: offset });
       if (old.error) throw old.error;
       const rows = (old.data ?? []) as Array<{ id: string; name: string; sku: string | null; cost_price: number | null; total: number; levels: Record<string, number>; total_count: number }>;
       return {
@@ -111,7 +129,7 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
     }, searchDelay(f.q));
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctx.storeId, f, page, warehouse]);
+  }, [ctx.storeId, f, page, warehouse, codeOnly]);
 
   async function exportCsv() {
     try {
@@ -172,6 +190,7 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 opacity-60" />
             <input className={field} style={{ ...inputStyle, paddingLeft: "2.2rem" }} placeholder="Buscar por nombre, SKU o código de barras…" value={f.q} onChange={(e) => patch({ q: e.target.value })} />
           </div>
+          <CodeToggle />
           <ProductPhotoButton storeId={ctx.storeId} pickLabel="Ver existencias" onPick={(h) => patch({ q: photoFilterText(h) })} />
         </div>
         <select className={`${field} ${showMore ? "" : "hidden"} sm:block`} style={inputStyle} value={warehouse} disabled={Boolean(ctx.pointId)} onChange={(e) => patch({ warehouse: e.target.value })} aria-label="Punto o bodega">

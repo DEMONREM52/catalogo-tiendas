@@ -2,6 +2,8 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { useParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Camera, Minus, Plus, ScanBarcode, Search, Trash2, X } from "lucide-react";
@@ -179,15 +181,17 @@ function GuestRoom({ token, session, onLeave }: { token: string; session: Sessio
 
   // Buscar (espera a que dejes de escribir; Enter busca ya). Nunca elige solo.
   const term = search.value.trim();
+  // Casilla «Código»: solo el código exacto (sobre lo que trae la búsqueda del conteo).
+  const [codeOnly] = useCodeSearch();
   useEffect(() => {
     let alive = true;
-    if (term.length < 2) { const t = window.setTimeout(() => setHits([]), 0); return () => { alive = false; window.clearTimeout(t); }; }
+    if (term.length < (codeOnly ? 1 : 2)) { const t = window.setTimeout(() => setHits([]), 0); return () => { alive = false; window.clearTimeout(t); }; }
     const t0 = window.setTimeout(() => setSearching(true), 0);
     void supabaseLazy().then((sb) => sb.rpc("erp_gc_guest_search", { p_token: token, p_guest: session.guest_id, p_secret: session.secret, p_q: term })).then(({ data }) => {
-      if (alive) { setHits((data ?? []) as Hit[]); setSearching(false); }
+      if (alive) { setHits(((data ?? []) as Hit[]).filter((h) => !codeOnly || hasExactCode(h, term))); setSearching(false); }
     });
     return () => { alive = false; window.clearTimeout(t0); };
-  }, [term, token, session]);
+  }, [term, token, session, codeOnly]);
 
   async function put(productId: string, qty: number, add: boolean, key?: string) {
     const sb = await supabaseLazy();
@@ -256,6 +260,7 @@ function GuestRoom({ token, session, onLeave }: { token: string; session: Sessio
             <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search.flush(); } }}
               placeholder="Busca lo que contaste (nombre, referencia o código)…" enterKeyHint="search" autoComplete="off" className="min-w-0 flex-1 bg-transparent text-[15px] outline-none" />
             {q ? <button type="button" onClick={() => setQ("")} aria-label="Limpiar"><X size={15} /></button> : null}
+            <CodeToggle compact className="h-7" />
           </label>
           {searching ? <p className="text-xs" style={{ color: "var(--t-muted)" }}>Buscando…</p> : null}
           {term.length >= 2 && !searching && !hits.length ? <p className="text-xs" style={{ color: "var(--t-muted)" }}>Nada con «{term}».</p> : null}

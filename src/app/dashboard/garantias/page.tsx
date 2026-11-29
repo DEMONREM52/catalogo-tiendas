@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
+import { applyCodeFilter, codeFilter } from "@/lib/products/code-search";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { getDashboardStore, hasStorePermission } from "@/lib/store-utils";
@@ -63,15 +66,20 @@ export default function WarrantiesPage() {
     setRows(((data as { items?: Claim[] } | null)?.items ?? []));
   }, [store, onlyOpen]);
   useEffect(() => { const t = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(t); }, [load]);
+  const [codeOnly] = useCodeSearch();
   useEffect(() => {
     const term = q.trim().replace(/[,()*%\\"]/g, " ");
-    if (!store || term.length < 2) { const t = window.setTimeout(() => setHits([]), 0); return () => window.clearTimeout(t); }
+    if (!store || term.length < (codeOnly ? 1 : 2)) { const t = window.setTimeout(() => setHits([]), 0); return () => window.clearTimeout(t); }
     const t = window.setTimeout(() => {
-      void supabaseBrowser().from("products").select("id,name").eq("store_id", store.id).or(`name.ilike.*${term}*,sku.ilike.*${term}*,barcode.ilike.*${term}*`).limit(8)
-        .then(({ data }) => setHits((data ?? []) as typeof hits));
+      void (async () => {
+        const base = supabaseBrowser().from("products").select("id,name").eq("store_id", store.id);
+        const query = codeOnly ? applyCodeFilter(base, await codeFilter(store.id, q)) : base.or(`name.ilike.*${term}*,sku.ilike.*${term}*,barcode.ilike.*${term}*`);
+        const { data } = await query.limit(8);
+        setHits((data ?? []) as typeof hits);
+      })();
     }, searchDelay(term));
     return () => window.clearTimeout(t);
-  }, [q, store]);
+  }, [q, store, codeOnly]);
 
   async function save() {
     if (!store) return;
@@ -128,6 +136,7 @@ export default function WarrantiesPage() {
           <div className="relative sm:col-span-2">
             <div className="flex gap-2">
               <input className={`${field} min-w-0 flex-1`} style={fs} placeholder="Producto *" value={form.product_id ? form.product_name : q} onChange={(e) => { setForm({ ...form, product_id: "", product_name: "" }); setQ(e.target.value); }} />
+              <CodeToggle />
               <ProductPhotoButton storeId={store?.id} onPick={(h) => { setForm({ ...form, product_id: h.id, product_name: h.name }); setHits([]); }} />
             </div>
             {hits.length && !form.product_id ? (

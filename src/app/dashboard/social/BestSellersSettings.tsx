@@ -2,6 +2,9 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CodeToggle } from "@/components/products/CodeToggle";
+import { useCodeSearch } from "@/lib/products/code-match";
+import { applyCodeFilter, codeFilter } from "@/lib/products/code-search";
 import { AnimatePresence, m as motion } from "framer-motion";
 import { ArrowDown, ArrowUp, Flame, Loader2, Pin, RotateCcw, Save, Search, Sparkles, X } from "lucide-react";
 import Swal from "@/lib/swal";
@@ -94,14 +97,17 @@ export function BestSellersSettings() {
     })();
   }, [loadNames, loadPreview]);
 
+  const [codeOnly] = useCodeSearch();
   useEffect(() => {
-    if (!store || q.trim().length < 2) return;
+    if (!store || q.trim().length < (codeOnly ? 1 : 2)) return;
     const t = window.setTimeout(async () => {
-      const { data } = await supabaseBrowser().from("products").select("id,name,image_url").eq("store_id", store.id).eq("active", true).ilike("name", `%${q.trim()}%`).order("name").limit(12);
+      const base = supabaseBrowser().from("products").select("id,name,image_url").eq("store_id", store.id).eq("active", true);
+      const query = codeOnly ? applyCodeFilter(base, await codeFilter(store.id, q, true)) : base.ilike("name", `%${q.trim()}%`);
+      const { data } = await query.order("name").limit(12);
       setFound((data ?? []) as Lite[]);
     }, 300);
     return () => window.clearTimeout(t);
-  }, [q, store]);
+  }, [q, store, codeOnly]);
 
   const current: Config | null = tab ? overrides[tab] ?? null : general;
   const usingGeneral = Boolean(tab && !overrides[tab]);
@@ -292,6 +298,7 @@ export function BestSellersSettings() {
                           <label className="mt-1 flex items-center gap-2 rounded-xl border px-3" style={field}>
                             <Search size={14} style={{ color: "var(--t-muted)" }} />
                             <input value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value.trim().length < 2) setFound([]); }} placeholder="Buscar producto para agregar…" className="w-full bg-transparent py-2.5 text-sm outline-none" />
+                            <CodeToggle compact className="h-7" />
                             <ProductPhotoButton storeId={store?.id} activeOnly compact className="-mr-2 border-0 px-2" pickLabel="Agregar" onPick={(h) => {
                               if (current.product_ids.includes(h.id) || current.product_ids.length >= 30) return;
                               setNames((m) => new Map(m).set(h.id, { id: h.id, name: h.name, image_url: h.image_url }));
