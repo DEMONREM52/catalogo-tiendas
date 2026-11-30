@@ -1908,6 +1908,16 @@ export const RELEASES: Release[] = [
       { icon: "🖨️", text: "Botón «Imprimir» siempre a la mano" },
     ],
   },
+  {
+    id: 185, date: "2026-11-30", title: "📟 Pedidos internos: escanear pase y pase",
+    summary: "Con la casilla «Código» encendida, en los pedidos internos se escanea como en una caja registradora. En «Nuevo pedido» cada código (lector o cámara) agrega el producto solo, o le suma 1 si ya estaba, y el cursor se queda listo para el siguiente; la cantidad se cambia en la lista. En «Agregar al pedido» y en «📦 Llegó algo más» lo escaneado se junta en una tanda con sus cantidades y se guarda todo con un botón: si uno no se puede, no se guarda ninguno. Un pitido dice si entró.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "📟", text: "Pasa el lector: se agrega solo" },
+      { icon: "➕", text: "El mismo otra vez: suma 1" },
+      { icon: "🔢", text: "La cantidad se cambia cuando quieras" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

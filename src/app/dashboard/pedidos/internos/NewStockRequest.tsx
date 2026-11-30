@@ -7,7 +7,9 @@ import { AnimatePresence, m as motion } from "framer-motion";
 import { ArrowRight, PackageSearch, Search, Sparkles, X, Zap } from "lucide-react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { ProductSearchModal, Thumb, useProductSearch, useThumbs } from "../../inventario/LineEditor";
+import { ProductSearchModal, Thumb, exactProductHits, useProductSearch, useThumbs } from "../../inventario/LineEditor";
+import { useCodeSearch } from "@/lib/products/code-match";
+import { scanBeep } from "@/lib/sounds/scan-beep";
 import { usePickKeys } from "@/lib/search-keys";
 import { ScanButton } from "@/components/scan/ScanButton";
 import { srError } from "./types";
@@ -123,7 +125,60 @@ export function NewStockRequest({
   const { hits, loading, searchNow } = useProductSearch({ storeId, warehouseId: to || null, query: q, enabled: open && focus && Boolean(to), limit: 12 });
   // Escribir o pistolear solo busca; se elige con clic o con ↓/↑ y Enter.
   const pickHit = (h: (typeof hits)[number]) => { add({ product_id: h.id, name: h.name, sku: h.sku, qty: 1, there: h.wh_qty, here: null }); setQ(""); };
-  const keys = usePickKeys(hits.length, (i) => pickHit(hits[i]), { onSearch: searchNow, onEscape: () => setQ("") });
+  // Pase y pase (pedido del usuario 30/11/2026): con «Código» encendido, el código leído (Enter del lector o la
+  // cámara) agrega solo el producto (o le suma 1) y el cursor se queda en el buscador para el siguiente.
+  const [codeOnly] = useCodeSearch();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // Después de una lectura no se abre la lista de resultados hasta que se escriba otra cosa.
+  const [quiet, setQuiet] = useState(false);
+  const scanSeq = useRef(0);
+  const keys = usePickKeys(hits.length, (i) => pickHit(hits[i]), {
+    onSearch: () => (codeOnly ? void scanAdd(searchRef.current?.value ?? q) : searchNow()),
+    onEscape: () => setQ(""),
+  });
+  const qtyBefore = useRef<{ id: string; qty: number } | null>(null);
+  function toSearch(text: string) {
+    const el = searchRef.current;
+    if (!el) return;
+    // Se pone ya (sin esperar a React) para que lo que siga tecleando el lector caiga detrás.
+    el.value = text;
+    setQ(text);
+    keys.reset();
+    setQuiet(false);
+    el.focus();
+    el.setSelectionRange(text.length, text.length);
+  }
+  async function scanAdd(code: string) {
+    const c = code.trim();
+    if (!c || !to) return;
+    setQ("");
+    keys.reset();
+    setQuiet(true);
+    const seq = ++scanSeq.current;
+    try {
+      const found = await exactProductHits(storeId, c, { warehouseId: to });
+      if (found.length === 1) {
+        const h = found[0];
+        const now = (lines.find((l) => l.product_id === h.id)?.qty ?? 0) + 1;
+        add({ product_id: h.id, name: h.name, sku: h.sku, qty: 1, there: h.wh_qty, here: null }, false);
+        scanBeep(true);
+        setScanMsg({ ok: true, text: `+1 ${h.name}${now > 1 ? ` (van ${now})` : ""}` });
+        setFlashId(h.id);
+        window.setTimeout(() => setFlashId((cur) => (cur === h.id ? null : cur)), 1300);
+      } else if (!found.length) {
+        scanBeep(false);
+        setScanMsg({ ok: false, text: `No hay ningún producto con el código «${c}».` });
+      } else {
+        scanBeep(false);
+        setScanMsg({ ok: false, text: `«${c}» lo tienen ${found.length} productos: elige cuál.` });
+        if (seq === scanSeq.current && !searchRef.current?.value) { setQ(c); setQuiet(false); }
+      }
+    } catch (e) {
+      scanBeep(false);
+      setScanMsg({ ok: false, text: e instanceof Error ? e.message : "No se pudo buscar el código." });
+    }
+  }
   const thumbs = useThumbs([...lines.map((l) => l.product_id), ...hits.map((h) => h.id)]);
   const toName = points.find((p) => p.id === to)?.name ?? "allá";
 
@@ -341,12 +396,13 @@ export function NewStockRequest({
                   <input
                     className={field}
                     style={{ ...fieldStyle, paddingLeft: "2.4rem", paddingRight: "11.4rem" }}
-                    placeholder={`Buscar producto para pedir a ${toName}…  (F2)`}
+                    placeholder={codeOnly ? `Escanea: cada código se agrega solo…  (F2)` : `Buscar producto para pedir a ${toName}…  (F2)`}
                     data-product-search
+                    ref={searchRef}
                     value={q}
                     onFocus={() => setFocus(true)}
                     onBlur={() => window.setTimeout(() => setFocus(false), 150)}
-                    onChange={(e) => { setQ(e.target.value); keys.reset(); }}
+                    onChange={(e) => { setQ(e.target.value); keys.reset(); setQuiet(false); }}
                     onKeyDown={keys.onKeyDown}
                     enterKeyHint="search"
                     autoComplete="off"
@@ -355,7 +411,7 @@ export function NewStockRequest({
                     <CodeToggle compact className="mt-0.5" onChange={() => setFocus(true)} />
                   </span>
                   <span className="absolute right-12 top-1.5">
-                    <ScanButton className="h-9 border-0" onCode={(c) => { setQ(c); keys.reset(); setFocus(true); }} />
+                    <ScanButton className="h-9 border-0" onCode={(c) => { if (codeOnly) { void scanAdd(c); return; } setQ(c); keys.reset(); setFocus(true); setQuiet(false); }} />
                   </span>
                   <span className="absolute right-1.5 top-1.5" data-rem-photo>
                     <ProductPhotoButton storeId={storeId} activeOnly compact className="h-9 border-0" pickLabel="Pedir" onPick={async (h) => {
@@ -363,7 +419,7 @@ export function NewStockRequest({
                       if (row) { add({ product_id: row.id, name: row.name, sku: row.sku, qty: 1, there: row.wh_qty, here: null }); voice.picked({ id: row.id, name: row.name, sku: row.sku, avail: row.wh_qty }); }
                     }} />
                   </span>
-                  {focus ? (
+                  {focus && !quiet ? (
                     <div className="absolute left-0 right-0 z-10 mt-1 max-h-72 overflow-y-auto rounded-2xl border p-1 shadow-2xl" style={{ borderColor: "var(--t-card-border)", background: "var(--t-bg-base)" }}>
                       {loading && !hits.length ? <p className="p-3 text-sm" style={{ color: "var(--t-muted)" }}>Buscando…</p> : null}
                       {!loading && !hits.length ? <p className="p-3 text-sm" style={{ color: "var(--t-muted)" }}>Sin resultados.</p> : null}
@@ -393,6 +449,11 @@ export function NewStockRequest({
                   ) : null}
                 </div>
               ) : null}
+              {to && scanMsg ? (
+                <p className="-mt-1 px-1 text-xs font-bold" style={{ color: scanMsg.ok ? "#16a34a" : "#ef4444" }} role="status">{scanMsg.ok ? "✓" : "✕"} {scanMsg.text}</p>
+              ) : to && codeOnly ? (
+                <p className="-mt-1 px-1 text-xs" style={{ color: "var(--t-muted)" }}>📟 «Código» encendido: pasa el lector (o la cámara) y cada producto se agrega solo; la cantidad se cambia en la lista.</p>
+              ) : null}
 
               {lines.length === 0 ? (
                 <div className="rounded-2xl border border-dashed p-8 text-center text-sm" style={{ borderColor: "var(--t-card-border)", color: "var(--t-muted)" }}>
@@ -419,7 +480,7 @@ export function NewStockRequest({
                             inputMode="numeric"
                             value={l.qty}
                             ref={(el) => { if (el) qtyRefs.current.set(l.product_id, el); else qtyRefs.current.delete(l.product_id); }}
-                            onFocus={(e) => e.currentTarget.select()}
+                            onFocus={(e) => { qtyBefore.current = { id: l.product_id, qty: l.qty }; e.currentTarget.select(); }}
                             onMouseUp={(e) => e.preventDefault()}
                             onKeyDown={(e) => {
                               // Enter: listo este producto → buscar el siguiente.
@@ -428,7 +489,18 @@ export function NewStockRequest({
                                 setPickerOpen(true);
                               }
                             }}
-                            onChange={(e) => setLines((cur) => cur.map((x) => (x.product_id === l.product_id ? { ...x, qty: Math.max(1, Number(e.target.value.replace(/\D/g, "")) || 1) } : x)))}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              // El lector escribiendo en una cantidad (letras o más de 5 cifras) es un código: la cantidad
+                              // vuelve a lo que tenía y lo escrito pasa al buscador, donde el lector termina con Enter.
+                              if (/[^\d\s]/.test(raw) || raw.replace(/\D/g, "").length > 5) {
+                                const before = qtyBefore.current?.id === l.product_id ? qtyBefore.current.qty : null;
+                                if (before !== null) setLines((cur) => cur.map((x) => (x.product_id === l.product_id ? { ...x, qty: before } : x)));
+                                toSearch(raw.trim());
+                                return;
+                              }
+                              setLines((cur) => cur.map((x) => (x.product_id === l.product_id ? { ...x, qty: Math.max(1, Number(raw.replace(/\D/g, "")) || 1) } : x)));
+                            }}
                             className="h-8 w-14 rounded-lg border text-center text-sm font-bold outline-none"
                             style={fieldStyle}
                             aria-label={`Cantidad de ${l.name}`}
@@ -468,6 +540,7 @@ export function NewStockRequest({
                 title={`Agregar producto · lo pides a ${toName}`}
                 stockLabel={(h) => (h.wh_qty > 0 ? `Hay ${h.wh_qty} allá` : "Agotado allá")}
                 onPick={(h) => add({ product_id: h.id, name: h.name, sku: h.sku, qty: 1, there: h.wh_qty, here: null })}
+                onScanAdd={(h) => { add({ product_id: h.id, name: h.name, sku: h.sku, qty: 1, there: h.wh_qty, here: null }, false); return null; }}
               />
 
               <div className="grid gap-3 sm:grid-cols-[1fr_auto]">

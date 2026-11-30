@@ -8,7 +8,7 @@ import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { ArrowDown, ArrowUp, ArrowRight, Ban, Bell, BellOff, Check, ListChecks, PackagePlus, Trash, Camera, Phone, Search, Video, ExternalLink, Image as ImageIcon, Loader2, Lock, MessageCircle, Mic, Music, Package, Paperclip, Send, Trash2, Truck, X } from "lucide-react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { ProductSearchModal, Thumb, useThumbs } from "../../inventario/LineEditor";
+import { ProductSearchModal, Thumb, useThumbs, type TandaLine } from "../../inventario/LineEditor";
 import { useRunOnChange } from "../../inventario/shared";
 import { cop, useListPrices } from "@/lib/print/list-prices";
 import { RequestSignatures } from "./RequestSignatures";
@@ -25,7 +25,7 @@ import { EmojiButton } from "@/components/chat/EmojiPicker";
 import { MAX_BYTES, clock, kindOf, mediaMeta, prepareImage, uploadChatFile, useRecorder, type Attachment, type Pending } from "./chat-media";
 import { markOwnAction, soundFor } from "@/lib/sounds/notify";
 import { useQtyAutosave } from "./qty-save";
-import { useRequestBoxes } from "./BoxesBoard";
+import { newKey, useRequestBoxes } from "./BoxesBoard";
 import { distribution } from "./boxes";
 import { BoxChips, BoxesPanel, PickBar, PickFab, PickMark, PickQty, BOX_ORANGE, useProductBoxes } from "./ProductBoxes";
 
@@ -334,6 +334,64 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
     await load();
     onChanged();
     return res ?? true;
+  }
+
+  // ------------------------------------------------------------ pase y pase (20261359)
+  // Con «Código» encendido, lo escaneado en «Agregar» o en «Llegó algo más» se junta en una tanda (con cantidades que
+  // se pueden cambiar) y se guarda de una vez: todo o nada, con llave para no repetir si se cae la conexión.
+  const tandaMode = itemPick === "add" || itemPick === "extra" ? itemPick : null;
+  const [tandaSt, setTandaSt] = useState<{ req: string | null; mode: "add" | "extra"; lines: TandaLine[]; key: string } | null>(null);
+  const [tandaBusy, setTandaBusy] = useState(false);
+  const tandaLines = tandaSt && tandaSt.req === requestId && tandaSt.mode === tandaMode ? tandaSt.lines : [];
+  const editTanda = (fn: (lines: TandaLine[]) => TandaLine[]) =>
+    setTandaSt((cur) => (cur && cur.req === requestId && cur.mode === tandaMode ? { ...cur, lines: fn(cur.lines) } : cur));
+  function tandaAdd(hit: { id: string; name: string; sku: string | null }): string | null {
+    if (!data || !tandaMode) return null;
+    if (tandaMode === "extra" && data.items.some((i) => i.product_id === hit.id)) {
+      return `«${hit.name}» ya viene en el envío: escribe en «Llegó» cuántas llegaron.`;
+    }
+    setTandaSt((cur) => {
+      const base = cur && cur.req === requestId && cur.mode === tandaMode ? cur : { req: requestId, mode: tandaMode, lines: [] as TandaLine[], key: newKey() };
+      const had = base.lines.find((l) => l.id === hit.id);
+      // Lo último leído va arriba, para verlo sin buscarlo.
+      const line = had ? { ...had, qty: had.qty + 1 } : { id: hit.id, name: hit.name, sku: hit.sku, qty: 1 };
+      return { ...base, lines: [line, ...base.lines.filter((l) => l.id !== hit.id)] };
+    });
+    return null;
+  }
+  async function tandaConfirm() {
+    if (!data || !tandaSt || !tandaLines.length || tandaBusy) return;
+    const mode = tandaSt.mode;
+    let note: string | null = null;
+    if (mode === "extra" || canAttend) {
+      const n = await Swal.fire(mode === "extra"
+        ? { ...swal, title: "¿Qué pasó? (queda en el chat)", input: "text", inputPlaceholder: "Ej: venía en la misma caja sin anotar", showCancelButton: true, confirmButtonText: "Anotar", cancelButtonText: "Sin nota" }
+        : { ...swal, title: "¿Por qué se agregan? (opcional)", input: "text", inputPlaceholder: "Ej: van de regalo, pidieron por chat…", showCancelButton: true, confirmButtonText: "Listo", cancelButtonText: "Sin motivo" });
+      if (n.isDismissed && n.dismiss !== Swal.DismissReason.cancel) return;
+      note = n.isConfirmed ? String(n.value ?? "").trim() || null : null;
+    }
+    setTandaBusy(true);
+    if (requestId) markOwnAction(requestId);
+    const { data: res, error: e } = await supabaseBrowser().rpc(mode === "add" ? "erp_sr_items_add_many" : "erp_sr_receive_extra_many", {
+      p_request: data.request.id, p_items: tandaLines.map((l) => ({ product_id: l.id, qty: l.qty })), p_note: note, p_key: tandaSt.key,
+    });
+    setTandaBusy(false);
+    if (e) {
+      const missing = /Could not find the function|schema cache/i.test(e.message ?? "");
+      void Swal.fire({ ...swal, icon: "error", title: "No se guardó la tanda",
+        text: missing ? "Falta correr en Supabase la migración 20261359_pedido_escanear_tanda.sql." : `${srError(e)} No se guardó ninguno: corrige la tanda y vuelve a tocar el botón.` });
+      return;
+    }
+    const out = (res ?? {}) as { products?: number; units?: number; repeated?: boolean };
+    setTandaSt(null);
+    setItemPick(false);
+    const what = `${out.products ?? 0} producto${out.products === 1 ? "" : "s"} (${out.units ?? 0} und.)`;
+    void Swal.fire({ ...swal, icon: "success", timer: 2200, showConfirmButton: false,
+      title: out.repeated ? "Esa tanda ya estaba guardada" : mode === "add" ? `Listo: ${what} agregados` : `Anotado: ${what} que no venían`,
+      text: mode === "extra" ? "Quedó en el chat. Revisa «Llegó» y confirma el recibido." : "Quedó en el chat." });
+    if (mode === "extra" && !receiving) setReceiving({});
+    await load();
+    onChanged();
   }
 
   /** Agregar un producto (o más unidades): queda en el chat. */
@@ -1173,7 +1231,17 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
             ) : null}
             {data ? <ProductSearchModal open={Boolean(itemPick)} onClose={() => setItemPick(false)} storeId={data.request.store_id} warehouseId={data.request.to_point_id}
               title={itemPick === "extra" ? "📦 ¿Qué llegó que no venía en el envío?" : canAttend ? `Agregar al envío desde ${data.request.to_name}` : "Agregar al pedido"} stockLabel={(h) => `En ${data.request.to_name}: ${h.wh_qty}`}
-              onPick={(p) => void (itemPick === "extra" ? receiveExtra(p) : addItem(p))} /> : null}
+              onPick={(p) => void (itemPick === "extra" ? receiveExtra(p) : addItem(p))}
+              onScanAdd={tandaMode ? tandaAdd : undefined}
+              tanda={tandaMode ? {
+                lines: tandaLines,
+                onQty: (id, qty) => editTanda((ls) => ls.map((l) => (l.id === id ? { ...l, qty: Math.max(1, Math.min(100000, qty)) } : l))),
+                onRemove: (id) => editTanda((ls) => ls.filter((l) => l.id !== id)),
+                onClear: () => setTandaSt(null),
+                confirmLabel: (n, u) => `${tandaMode === "extra" ? "Anotar lo que llegó" : canAttend ? "Agregar al envío" : "Agregar al pedido"}: ${n} producto${n === 1 ? "" : "s"} · ${u} und.`,
+                busy: tandaBusy,
+                onConfirm: () => void tandaConfirm(),
+              } : undefined} /> : null}
             {data ? (() => {
               const it = commentItem ? data.items.find((x) => x.id === commentItem) ?? null : null;
               return (
