@@ -861,7 +861,6 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
         ) : null}
       </div>
       {canReceive && receiving ? <p className="text-xs" style={{ color: "var(--t-muted)" }}>Escribe lo que realmente llegó (puede ser menos o más de lo enviado). Si falta, vuelve a {r.to_name}; si llegó de más, se descuenta de {r.to_name}. Si llegó un producto que no venía, toca «📦 Llegó algo más». Todo queda en el chat y el kardex.</p> : null}
-      {canAttend ? <p className="text-xs" style={{ color: "var(--t-muted)" }}>Ajusta “Enviar” si hace falta (se guarda solo) y sigue el botón «👉 Te toca»: Preparó → Revisó → Enviar → quien lo lleva firma “En camino”. Se descuenta de {r.to_name} aunque quede en 0 o en negativo.</p> : null}
 
       {/* Barra flotante: el siguiente paso que te toca y, debajo, subir, agregar otro producto o bajar a las firmas. */}
       <div className="pointer-events-none sticky bottom-0 z-20 -mx-1 pb-1 pt-2">
