@@ -58,7 +58,6 @@ function BoxesPrint() {
   const photos = q.get("fotos") !== "0" && format === "carta";
   const withQr = q.get("qr") !== "0";
   const pagePerBox = q.get("pagina") === "1";
-  const signatures = q.get("firmas") !== "0";
   const only = (q.get("cajas") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
 
   useEffect(() => {
@@ -245,13 +244,7 @@ function BoxesPrint() {
     </div>
   );
 
-  const signBlock = signatures && what !== "etiquetas" ? (
-    <div style={{ marginTop: pos ? 10 : 22, display: "grid", gridTemplateColumns: pos ? "1fr" : "1fr 1fr 1fr", gap: pos ? 14 : 18, fontSize: 11, breakInside: "avoid" }}>
-      {["Preparó / empacó", "Revisó", "Recibió"].map((t) => (
-        <div key={t}><div style={{ borderTop: "1px solid #000", paddingTop: 3, marginTop: pos ? 18 : 30 }}><b>{t}</b><br />Nombre y cédula</div></div>
-      ))}
-    </div>
-  ) : null;
+  // Sin espacio de firmas (pedido del usuario 30/11/2026): las firmas del pedido ya quedan en RemHub.
 
   const labels = chosen.map((b) => (
     <div key={b.id} className="label">
@@ -405,7 +398,6 @@ function BoxesPrint() {
               {what === "sin-caja" && !pending.length ? <p style={{ marginTop: 12 }}>No queda nada sin caja.</p> : null}
               {what === "consolidado" ? consolidated : null}
               {(what === "cajas" || what === "todo") && !chosen.length ? <p style={{ marginTop: 12 }}>Este pedido no tiene cajas.</p> : null}
-              {signBlock}
               <p style={{ marginTop: 10, fontSize: 9, color: "#475569" }}>RemHub · Pedido #{r.number} · {r.to_name} → {r.from_name}. Documento interno para mover mercancía (sin costos ni precios).</p>
             </>
           )}

@@ -221,8 +221,8 @@ export function MoveSheet({ from, item, have, boxes, busy, onClose, onMove }: {
 
 export type BoxPrintWhat = "todo" | "cajas" | "sin-caja" | "consolidado" | "etiquetas";
 const PRINT_PREFS = "remhub:cajas:imprimir";
-type PrintPrefs = { formato: "carta" | "pos80" | "pos58" | "guia"; fotos: boolean; qr: boolean; pagina: boolean; firmas: boolean };
-const DEFAULT_PREFS: PrintPrefs = { formato: "carta", fotos: true, qr: true, pagina: false, firmas: true };
+type PrintPrefs = { formato: "carta" | "pos80" | "pos58" | "guia"; fotos: boolean; qr: boolean; pagina: boolean };
+const DEFAULT_PREFS: PrintPrefs = { formato: "carta", fotos: true, qr: true, pagina: false };
 function loadPrefs(): PrintPrefs {
   try { return { ...DEFAULT_PREFS, ...(JSON.parse(window.localStorage.getItem(PRINT_PREFS) ?? "{}") as Partial<PrintPrefs>) }; } catch { return DEFAULT_PREFS; }
 }
@@ -241,7 +241,7 @@ export function PrintSheet({ request, boxes, preset, hasUnboxed, onClose }: { re
     { id: "etiquetas", label: "Etiquetas de caja (QR)", hint: "Para pegar afuera: número, pedido, origen, destino y QR.", off: !boxes.length },
   ];
   function go() {
-    const u = new URLSearchParams({ que: what, formato: prefs.formato, fotos: prefs.fotos ? "1" : "0", qr: prefs.qr ? "1" : "0", pagina: prefs.pagina ? "1" : "0", firmas: prefs.firmas ? "1" : "0", auto: "1" });
+    const u = new URLSearchParams({ que: what, formato: prefs.formato, fotos: prefs.fotos ? "1" : "0", qr: prefs.qr ? "1" : "0", pagina: prefs.pagina ? "1" : "0", auto: "1" });
     if (needsBoxes && chosen.size !== boxes.length) u.set("cajas", boxes.filter((b) => chosen.has(b.id)).map((b) => b.number).join(","));
     window.open(`/documento/pedido-interno/${request.id}/cajas?${u.toString()}`, "_blank", "noopener");
     onClose();
@@ -284,7 +284,6 @@ export function PrintSheet({ request, boxes, preset, hasUnboxed, onClose }: { re
         <label className="flex items-center gap-2"><input type="checkbox" checked={prefs.qr} onChange={(e) => set({ qr: e.target.checked })} /> QR de cada caja</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={prefs.fotos} onChange={(e) => set({ fotos: e.target.checked })} disabled={prefs.formato !== "carta"} /> Fotos (carta)</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={prefs.pagina} onChange={(e) => set({ pagina: e.target.checked })} /> Una página por caja</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={prefs.firmas} onChange={(e) => set({ firmas: e.target.checked })} /> Espacio para firmas</label>
       </div>
       <p className="mt-3 text-[11px]" style={{ color: "var(--t-muted)" }}>{prefs.formato === "guia" ? "Adhesivo: una etiqueta por caja, de la medida que elijas en la hoja (10×15, 10×10 o la tuya); la letra se ajusta sola. " : ""}Se recuerda en este equipo. Sin costos ni precios: es un documento para mover mercancía.</p>
     </SheetFrame>
