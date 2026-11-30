@@ -61,9 +61,32 @@ export async function loadQrKey(storeId: string, pointId: string | null): Promis
   return { key: r.key, has_rules: Boolean(r.has_rules), catalog: r.catalog ?? null, retail: r.retail !== false };
 }
 
-/** Productos y unidades de una factura de compra o de un traslado (para etiquetar lo que llegó). */
-export async function loadSourceLines(kind: "ingreso" | "traslado", id: string): Promise<{ lines: LabelLine[]; point: string | null; label: string }> {
+/** Productos y unidades de una factura de compra, un traslado o un pedido interno (para etiquetar lo que llega). */
+export async function loadSourceLines(kind: "ingreso" | "traslado" | "pedido", id: string, opts: { caja?: number | null } = {}): Promise<{ lines: LabelLine[]; point: string | null; label: string; prices?: Map<string, number[]> | null }> {
   const sb = supabaseBrowser();
+  if (kind === "pedido") {
+    // Pedido interno: lo que se envía (o lo que llegó, si ya se recibió), con los precios del punto que lo recibe.
+    const { data, error } = await sb.rpc("erp_stock_request_detail", { p_request: id });
+    if (error || !data) throw new Error("No se pudo abrir el pedido interno.");
+    const d = data as { request: { number: number; from_point_id: string; from_name: string }; items: Array<{ id: string; product_id: string; qty_requested: number; qty_approved: number | null; qty_received: number | null }> };
+    let lines = d.items.map((i) => ({ product_id: i.product_id, qty: i.qty_received ?? i.qty_approved ?? i.qty_requested, item: i.id }));
+    let label = `Pedido interno #${d.request.number} → ${d.request.from_name}`;
+    if (opts.caja) {
+      // Solo lo que va en esa caja, con sus unidades.
+      const bx = await sb.rpc("erp_sr_boxes", { p_request: id });
+      const box = (bx.data as { boxes?: Array<{ number: number; items: Array<{ item_id: string; qty: number }> }> } | null)?.boxes?.find((b) => b.number === opts.caja);
+      if (bx.error || !box) throw new Error(`No se encontró la Caja ${opts.caja} del pedido.`);
+      const inBox = new Map(box.items.map((x) => [x.item_id, x.qty]));
+      lines = lines.filter((l) => inBox.has(l.item)).map((l) => ({ ...l, qty: inBox.get(l.item) ?? l.qty }));
+      label = `Caja ${opts.caja} · ${label}`;
+    }
+    // Precios de venta del punto que recibe, para quien puede ver el pedido (20261358; sin la migración, null).
+    const pr = await sb.rpc("erp_sr_label_prices", { p_request: id });
+    const prices = pr.error || !Array.isArray(pr.data) ? null
+      : new Map((pr.data as Array<{ product_id: string; price_1: number; price_2: number; price_3: number; price_4: number; price_5: number }>)
+        .map((r) => [r.product_id, [r.price_1, r.price_2, r.price_3, r.price_4, r.price_5].map((v) => Number(v ?? 0))]));
+    return { lines: merge(lines.filter((l) => l.qty > 0).map(({ product_id, qty }) => ({ product_id, qty }))), point: d.request.from_point_id, label, prices };
+  }
   if (kind === "traslado") {
     const { data, error } = await sb.from("erp_transfers").select("number,to_warehouse_id,erp_transfer_items(product_id,qty)").eq("id", id).maybeSingle();
     if (error || !data) throw new Error("No se pudo abrir el traslado.");

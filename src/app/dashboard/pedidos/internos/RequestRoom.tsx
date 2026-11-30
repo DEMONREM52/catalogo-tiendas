@@ -788,9 +788,16 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
             : qtySave.state === "missing" && edited ? <span className="ml-1.5 text-xs font-bold" style={{ color: "#f59e0b" }}>· Toca «Confirmar cantidades» para guardarlas</span> : null}
           {prices ? <> · Valor por mayor <b>{cop(data.items.reduce((s, i) => s + (approved[i.id] ?? i.qty_approved ?? i.qty_requested) * (prices.get(i.product_id)?.price2 ?? 0), 0))}</b></> : null}
         </span>
-        <a href={`/documento/pedido-interno/${r.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold" style={{ borderColor: "var(--t-card-border)" }}>
-          🖨️ Imprimir pedido
-        </a>
+        <span className="flex flex-wrap gap-1.5">
+          <a href={`/documento/pedido-interno/${r.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold" style={{ borderColor: "var(--t-card-border)" }}>
+            🖨️ Imprimir pedido
+          </a>
+          {/* Etiquetas de todo el pedido, con los precios del punto que lo recibe (las cantidades se cambian allá). */}
+          <a href={`/dashboard/etiquetas?pedido=${r.id}`} title={`Etiquetas de todos los productos con los precios de ${r.from_name}`}
+            className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold text-white" style={{ background: "var(--t-accent)" }}>
+            🏷️ Imprimir etiquetas
+          </a>
+        </span>
       </div>
 
       <RequestSignatures

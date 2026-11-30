@@ -1888,6 +1888,16 @@ export const RELEASES: Release[] = [
       { icon: "➡️", text: "«sigue en la hoja 2»" },
     ],
   },
+  {
+    id: 183, date: "2026-11-30", title: "🏷️ Etiquetas de un pedido interno de una vez",
+    summary: "Al final de la lista del pedido interno está «🏷️ Imprimir etiquetas»: abre Etiquetas con todos los productos, sus unidades y los precios del punto que lo recibe (por ejemplo, la mercancía que va a Zamora sale con los precios de Zamora). Lo puede hacer cualquiera que vea el pedido, también quien despacha en la Bodega. En cada caja está «Etiquetas de sus productos».",
+    paths: ["/dashboard/pedidos", "/dashboard/etiquetas"],
+    demo: [
+      { icon: "🏷️", text: "Todas las etiquetas del pedido" },
+      { icon: "📍", text: "Con los precios del punto que recibe" },
+      { icon: "📦", text: "O solo las de una caja" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

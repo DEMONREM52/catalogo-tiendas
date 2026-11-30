@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Check, ChevronDown, Lock, LockOpen, Minus, MoreHorizontal, Package, PackageOpen, PackagePlus, Pencil, Plus, Printer, ScanBarcode, Tag, Trash2, TriangleAlert, X } from "lucide-react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -372,6 +373,7 @@ function BoxesSheets({ ctl }: { ctl: ProductBoxesCtl }) {
 /** Una caja con todo lo que se le puede hacer (lo que antes estaba en la pestaña «Cajas»). */
 function BoxSheet({ ctl, box: b, onClose }: { ctl: ProductBoxesCtl; box: SrBox; onClose: () => void }) {
   const [more, setMore] = useState(false);
+  const router = useRouter();
   const color = boxColor(b);
   const { canEdit, canReceive, busy } = ctl;
   return (
@@ -448,13 +450,17 @@ function BoxSheet({ ctl, box: b, onClose }: { ctl: ProductBoxesCtl; box: SrBox; 
           {more ? (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               <SmallBtn onClick={() => ctl.setSheet({ kind: "print", boxIds: [b.id] })}><Printer size={13} /> Otros formatos</SmallBtn>
+              {b.items.length && ctl.request ? <SmallBtn onClick={() => router.push(`/dashboard/etiquetas?pedido=${ctl.request!.id}&caja=${b.number}`)}><Tag size={13} /> Etiquetas de sus productos</SmallBtn> : null}
               {b.status === "open" && b.items.length ? <SmallBtn onClick={() => void ctl.emptyBox(b)} disabled={busy}><PackageOpen size={13} /> Vaciar</SmallBtn> : null}
               {!b.items.length ? <SmallBtn danger onClick={() => void ctl.deleteBox(b)} disabled={busy}><Trash2 size={13} /> Borrar</SmallBtn> : null}
             </div>
           ) : null}
         </div>
       ) : (
-        <div className="mt-3"><SmallBtn onClick={() => ctl.setSheet({ kind: "print", boxIds: [b.id] })}><Printer size={13} /> Otros formatos</SmallBtn></div>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          <SmallBtn onClick={() => ctl.setSheet({ kind: "print", boxIds: [b.id] })}><Printer size={13} /> Otros formatos</SmallBtn>
+          {b.items.length && ctl.request ? <SmallBtn onClick={() => router.push(`/dashboard/etiquetas?pedido=${ctl.request!.id}&caja=${b.number}`)}><Tag size={13} /> Etiquetas de sus productos</SmallBtn> : null}
+        </div>
       )}
     </SheetFrame>
   );

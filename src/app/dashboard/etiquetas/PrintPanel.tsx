@@ -32,7 +32,8 @@ const MAX_LABELS = 5000;
 const swal = { background: "var(--t-bg-base)", color: "var(--t-text)", confirmButtonColor: "#8b5cf6" };
 
 /** auto: imprimir apenas esté todo cargado (p. ej. todas las etiquetas de un ingreso de factura). */
-export type PrintSeed = { lines: LabelLine[]; point: string | null; label: string; key: number; auto?: boolean } | null;
+/** prices: precios del punto que trae la lista (pedido interno, 20261358), para quien no tiene acceso a ese punto. */
+export type PrintSeed = { lines: LabelLine[]; point: string | null; label: string; key: number; auto?: boolean; prices?: Map<string, number[]> | null } | null;
 
 export function PrintPanel({ store, templates, template, onTemplate, profiles, profile, onProfile, points, seed, level, onLevel, point, onPoint, onEditTemplate, onLog, userName }: {
   store: DashboardStore;
@@ -90,13 +91,20 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
     return () => { alive = false; };
   }, [missingIds]);
 
-  // Precios del punto elegido.
+  // Precios del punto elegido. Si la lista vino de un pedido interno, sus precios del punto que recibe se suman
+  // (quien despacha en la Bodega casi nunca tiene acceso a ese punto).
+  const seedPrices = seed?.prices ?? null;
+  const seedPoint = seed?.point ?? null;
   useEffect(() => {
     let alive = true;
     if (!point) { const t = window.setTimeout(() => setPointPrices(null), 0); return () => { alive = false; window.clearTimeout(t); }; }
-    void loadPointPrices(store.id, point).then((m) => { if (alive) setPointPrices(m); });
+    void loadPointPrices(store.id, point).then((m) => {
+      if (!alive) return;
+      if (seedPrices && seedPoint === point) for (const [k, v] of seedPrices) m.set(k, v);
+      setPointPrices(m);
+    });
     return () => { alive = false; };
-  }, [store.id, point]);
+  }, [store.id, point, seedPrices, seedPoint]);
 
   const pointName = points.find((p) => p.id === point)?.name ?? "";
   const codesReady = useBwipReady(template.design);

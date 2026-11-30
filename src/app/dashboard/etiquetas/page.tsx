@@ -70,14 +70,16 @@ export default function LabelStudioPage() {
     const productos = params.get("productos");
     const ingreso = params.get("ingreso");
     const traslado = params.get("traslado");
+    const pedido = params.get("pedido");
+    const caja = Number(params.get("caja")) || null;
     // ?imprimir=1: se imprime solo apenas esté todo cargado (todas las etiquetas de un ingreso, de una vez).
     const auto = params.get("imprimir") === "1";
     if (productos) {
       const lines = productos.split(",").map((x) => x.split(":")).filter(([id]) => /^[0-9a-f-]{36}$/i.test(id ?? ""))
         .map(([id, q]) => ({ product_id: id, qty: Math.max(1, Math.min(5000, Math.round(Number(q) || 1))) }));
       if (lines.length) window.setTimeout(() => setSeed({ lines, point: null, label: lines.length === 1 ? "Desde el producto" : `${lines.length} productos elegidos`, key: Date.now(), auto }), 0);
-    } else if (ingreso || traslado) {
-      void loadSourceLines(ingreso ? "ingreso" : "traslado", (ingreso ?? traslado)!).then(
+    } else if (ingreso || traslado || pedido) {
+      void loadSourceLines(ingreso ? "ingreso" : traslado ? "traslado" : "pedido", (ingreso ?? traslado ?? pedido)!, { caja }).then(
         (r) => setSeed({ ...r, key: Date.now(), auto }),
         (e: Error) => void Swal.fire({ ...swal, icon: "error", title: e.message }),
       );
