@@ -80,11 +80,7 @@ export async function loadSourceLines(kind: "ingreso" | "traslado" | "pedido", i
       lines = lines.filter((l) => inBox.has(l.item)).map((l) => ({ ...l, qty: inBox.get(l.item) ?? l.qty }));
       label = `Caja ${opts.caja} · ${label}`;
     }
-    // Precios de venta del punto que recibe, para quien puede ver el pedido (20261358; sin la migración, null).
-    const pr = await sb.rpc("erp_sr_label_prices", { p_request: id });
-    const prices = pr.error || !Array.isArray(pr.data) ? null
-      : new Map((pr.data as Array<{ product_id: string; price_1: number; price_2: number; price_3: number; price_4: number; price_5: number }>)
-        .map((r) => [r.product_id, [r.price_1, r.price_2, r.price_3, r.price_4, r.price_5].map((v) => Number(v ?? 0))]));
+    const prices = await loadRequestLabelPrices(id);
     return { lines: merge(lines.filter((l) => l.qty > 0).map(({ product_id, qty }) => ({ product_id, qty }))), point: d.request.from_point_id, label, prices };
   }
   if (kind === "traslado") {
@@ -97,6 +93,14 @@ export async function loadSourceLines(kind: "ingreso" | "traslado" | "pedido", i
   if (error || !data) throw new Error("No se pudo abrir la factura de compra.");
   const p = data as { number: number; invoice_ref: string | null; erp_purchase_items: LabelLine[] };
   return { lines: merge(p.erp_purchase_items), point: null, label: `Ingreso #${p.number}${p.invoice_ref ? ` · ${p.invoice_ref}` : ""}` };
+}
+
+/** Precios de venta del punto que recibe un pedido interno, para quien puede ver el pedido (20261358; sin la migración, null). */
+export async function loadRequestLabelPrices(id: string): Promise<Map<string, number[]> | null> {
+  const pr = await supabaseBrowser().rpc("erp_sr_label_prices", { p_request: id });
+  if (pr.error || !Array.isArray(pr.data)) return null;
+  return new Map((pr.data as Array<{ product_id: string; price_1: number; price_2: number; price_3: number; price_4: number; price_5: number }>)
+    .map((r) => [r.product_id, [r.price_1, r.price_2, r.price_3, r.price_4, r.price_5].map((v) => Number(v ?? 0))]));
 }
 
 /** El mismo producto en varias líneas se suma. */

@@ -27,6 +27,8 @@ import { IssueList, PageSvg, segBtn } from "./parts";
 import { SeparatorPanel, loadSeparators, saveSeparators } from "./SeparatorPanel";
 import { loadLabelProducts, loadPointPrices, loadQrKey, type LabelLine, type LabelProduct, type QrKeyInfo } from "./products";
 import { rememberQrKey } from "@/lib/scan/qr-keys";
+import { draftAge } from "@/lib/stock-request-draft";
+import { saveLabelDraft } from "./draft";
 
 const SUBDOMAINS = process.env.NEXT_PUBLIC_STORE_SUBDOMAINS === "1";
 const MAX_LABELS = 5000;
@@ -34,7 +36,8 @@ const swal = { background: "var(--t-bg-base)", color: "var(--t-text)", confirmBu
 
 /** auto: imprimir apenas esté todo cargado (p. ej. todas las etiquetas de un ingreso de factura). */
 /** prices: precios del punto que trae la lista (pedido interno, 20261358), para quien no tiene acceso a ese punto. */
-export type PrintSeed = { lines: LabelLine[]; point: string | null; label: string; key: number; auto?: boolean; prices?: Map<string, number[]> | null } | null;
+/** ref: el pedido interno del que vino (para el borrador); restoredAt: la lista es el borrador de este equipo. */
+export type PrintSeed = { lines: LabelLine[]; point: string | null; label: string; key: number; auto?: boolean; prices?: Map<string, number[]> | null; ref?: { pedido: string; point: string } | null; restoredAt?: string } | null;
 
 export function PrintPanel({ store, templates, template, onTemplate, profiles, profile, onProfile, points, seed, level, onLevel, point, onPoint, onEditTemplate, onLog, userName }: {
   store: DashboardStore;
@@ -58,6 +61,9 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
   const [products, setProducts] = useState<Map<string, LabelProduct>>(new Map());
   const [pointPrices, setPointPrices] = useState<Map<string, number[]> | null>(null);
   const [source, setSource] = useState<string | null>(null);
+  const [sourceRef, setSourceRef] = useState<{ pedido: string; point: string } | null>(null);
+  const [restoredAt, setRestoredAt] = useState<string | null>(null);
+  const [goneMsg, setGoneMsg] = useState<string | null>(null);
   const [start, setStart] = useState(0);
   const [busy, setBusy] = useState(false);
   const [showPages, setShowPages] = useState(12);
@@ -75,19 +81,36 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
     const t = window.setTimeout(() => {
       setLines(seed.lines);
       setSource(seed.label);
+      setSourceRef(seed.ref ?? null);
+      setRestoredAt(seed.restoredAt ?? null);
+      setGoneMsg(null);
       if (seed.point) onPoint(seed.point);
     }, 0);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedKey]);
 
-  // Datos de los productos que faltan.
+  // Borrador: la lista se guarda sola en este equipo con cada cambio (no antes de que llegue la primera lista,
+  // para no borrar el borrador que la página está recuperando). «Vaciar» lo borra.
+  const firstLines = useRef(lines);
+  useEffect(() => {
+    if (lines === firstLines.current) return;
+    saveLabelDraft(store.id, { lines, source, point, ref: sourceRef });
+  }, [store.id, lines, source, point, sourceRef]);
+
+  // Datos de los productos que faltan. Los que ya no existen (o no se pueden ver) se quitan de la lista.
   const missingIds = useMemo(() => lines.map((l) => l.product_id).filter((id) => !products.has(id)), [lines, products]);
   useEffect(() => {
     if (!missingIds.length) return;
     let alive = true;
     void loadLabelProducts(missingIds).then((m) => {
-      if (alive) setProducts((cur) => new Map([...cur, ...m]));
+      if (!alive) return;
+      const gone = new Set(missingIds.filter((id) => !m.has(id)));
+      setProducts((cur) => new Map([...cur, ...m]));
+      if (gone.size) {
+        setLines((cur) => cur.filter((l) => !gone.has(l.product_id)));
+        setGoneMsg(`${gone.size} producto${gone.size === 1 ? " de la lista ya no existe y se quitó" : "s de la lista ya no existen y se quitaron"}.`);
+      }
     }, (e: unknown) => { if (alive) setError(e instanceof Error ? e.message : "No se pudieron cargar los productos."); });
     return () => { alive = false; };
   }, [missingIds]);
@@ -231,8 +254,41 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
   const remove = (id: string) => setLines((cur) => cur.filter((l) => l.product_id !== id));
 
   // Escribir o pistolear solo busca (Enter busca ya); se agrega con clic o con ↓/↑ y Enter.
-  function pickHit(id: string) { add(id); setQ(""); setHits([]); searchRef.current?.focus(); }
+  // Al elegir un producto se va directo a su cantidad (pedido del usuario 30/11/2026): se escribe cuántas y con
+  // Enter se vuelve al buscador.
+  function pickHit(id: string) { add(id); setQ(""); setHits([]); focusQty(id); }
   const keys = usePickKeys(q ? hits.length : 0, (i) => { if (hits[i]) pickHit(hits[i].id); }, { onSearch: search.flush, onEscape: () => { setQ(""); setHits([]); } });
+  function focusQty(id: string, tries = 6) {
+    window.requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLInputElement>(`input[data-qty-for="${id}"]`);
+      if (!el) { if (tries > 0) focusQty(id, tries - 1); else searchRef.current?.focus(); return; }
+      el.scrollIntoView({ block: "nearest" });
+      el.focus();
+      el.select();
+    });
+  }
+  function backToSearch(text = "") {
+    const s = searchRef.current;
+    if (!s) return;
+    // El texto se pone ya (sin esperar a React) para que lo que siga tecleando el lector caiga detrás.
+    s.value = text;
+    setQ(text);
+    keys.reset();
+    s.focus();
+    s.setSelectionRange(text.length, text.length);
+  }
+  // Si el lector de códigos escribe en una cantidad (letras o más de 4 cifras: el máximo es 5.000), es una búsqueda:
+  // la cantidad vuelve a lo que tenía y el código pasa al buscador.
+  const qtyBefore = useRef<{ id: string; qty: number } | null>(null);
+  function typeQty(id: string, raw: string) {
+    if (/[^\d\s]/.test(raw) || raw.replace(/\D/g, "").length > 4) {
+      const before = qtyBefore.current?.id === id ? qtyBefore.current.qty : null;
+      if (before !== null) setQty(id, before);
+      backToSearch(raw.trim());
+      return;
+    }
+    setQty(id, Number(raw.replace(/\D/g, "")));
+  }
 
   // ------------------------------------------------------------ imprimir
   // Botón flotante «Imprimir» (pedido del usuario 30/11/2026): para no bajar hasta el final. Se esconde cuando el
@@ -330,20 +386,29 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
           ) : null}
         </div>
         {error ? <p className="rounded-xl border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-400">{error}</p> : null}
+        {restoredAt && lines.length ? (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border px-3 py-2 text-xs" style={{ borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-accent) 8%, transparent)" }}>
+            <span className="font-semibold">📝 Tu última lista, guardada {draftAge(restoredAt)} en este equipo.</span>
+            <button type="button" className="font-bold underline" onClick={() => setRestoredAt(null)}>Seguir con ella</button>
+            <button type="button" className="font-bold text-red-400 underline" onClick={() => { setLines([]); setSource(null); setSourceRef(null); setRestoredAt(null); setGoneMsg(null); }}>Empezar de cero</button>
+          </p>
+        ) : null}
+        {goneMsg ? <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-500">{goneMsg}</p> : null}
         {autoMsg ? <p className="rounded-xl border px-3 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-accent)", background: "color-mix(in oklab, var(--t-accent) 10%, transparent)" }}>🖨️ {autoMsg}</p> : null}
         {lines.length ? (
           <>
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <span className="font-bold">{lines.length} producto{lines.length === 1 ? "" : "s"} · {total.toLocaleString("es-CO")} etiqueta{total === 1 ? "" : "s"}</span>
+              <span style={{ color: "var(--t-muted)" }} title="La lista se guarda sola en este equipo: si sales o se cierra la ventana, al volver sigue aquí. «Vaciar» la borra.">· 💾 se guarda sola</span>
               <button type="button" className="ml-auto rounded-full border px-2 py-0.5" style={{ borderColor: "var(--t-card-border)" }} onClick={() => setLines((cur) => cur.map((l) => ({ ...l, qty: 1 })))}>Todas en 1</button>
-              <button type="button" className="rounded-full border px-2 py-0.5 text-red-400" style={{ borderColor: "var(--t-card-border)" }} onClick={() => { setLines([]); setSource(null); }}>Vaciar</button>
+              <button type="button" className="rounded-full border px-2 py-0.5 text-red-400" style={{ borderColor: "var(--t-card-border)" }} onClick={() => { setLines([]); setSource(null); setSourceRef(null); setRestoredAt(null); setGoneMsg(null); }}>Vaciar</button>
             </div>
             <ul className="max-h-[52vh] space-y-1.5 overflow-y-auto pr-1">
               {lines.map((l) => {
                 const p = products.get(l.product_id);
                 const bad = perProduct.get(l.product_id)?.issues.some((i) => i.level === "error");
                 return (
-                  <li key={l.product_id} className="flex items-center gap-2 rounded-xl border p-1.5" style={{ borderColor: bad ? "#ef4444" : "var(--t-card-border)" }}>
+                  <li key={l.product_id} className="flex items-center gap-2 rounded-xl border p-1.5 focus-within:ring-2 focus-within:ring-brand" style={{ borderColor: bad ? "#ef4444" : "var(--t-card-border)" }}>
                     <Thumb src={p?.image_url ?? null} size={36} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-bold">{p?.name ?? "Cargando…"}</p>
@@ -355,7 +420,10 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
                     </div>
                     <div className="flex items-center gap-0.5">
                       <button type="button" onClick={() => setQty(l.product_id, l.qty - 1)} disabled={l.qty <= 1} className="grid h-8 w-7 place-items-center rounded-lg border disabled:opacity-40" style={{ borderColor: "var(--t-card-border)" }} aria-label="Una menos"><Minus size={13} /></button>
-                      <input type="text" inputMode="numeric" value={l.qty} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setQty(l.product_id, Number(e.target.value.replace(/\D/g, "")))}
+                      <input type="text" inputMode="numeric" enterKeyHint="done" value={l.qty} data-qty-for={l.product_id}
+                        onFocus={(e) => { qtyBefore.current = { id: l.product_id, qty: l.qty }; e.currentTarget.select(); }}
+                        onChange={(e) => typeQty(l.product_id, e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); backToSearch(); } }}
                         className="h-8 w-12 rounded-lg border text-center text-sm font-black tabular-nums outline-none" style={{ borderColor: "var(--t-accent)", background: "var(--t-card-bg)", color: "var(--t-text)" }} aria-label="Cantidad de etiquetas" />
                       <button type="button" onClick={() => setQty(l.product_id, l.qty + 1)} className="grid h-8 w-7 place-items-center rounded-lg border" style={{ borderColor: "var(--t-card-border)" }} aria-label="Una más"><Plus size={13} /></button>
                     </div>
@@ -368,7 +436,7 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
           </>
         ) : (
           <p className="rounded-xl border border-dashed p-5 text-center text-sm" style={{ borderColor: "var(--t-card-border)", color: "var(--t-muted)" }}>
-            Busca o escanea productos. También puedes llegar aquí desde un producto, un ingreso, un traslado o la Lista general con sus cantidades.
+            Busca o escanea productos. También puedes llegar aquí desde un producto, un ingreso, un traslado, un pedido interno o la Lista general con sus cantidades. La lista se guarda sola en este equipo hasta que toques «Vaciar».
           </p>
         )}
       </section>

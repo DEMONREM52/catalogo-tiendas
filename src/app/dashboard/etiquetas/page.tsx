@@ -18,7 +18,8 @@ import { readPrefs, useLabelLibrary, writePrefs, type JobRow } from "./library";
 import { PrintPanel, type PrintSeed } from "./PrintPanel";
 import { ProfilesPanel } from "./ProfilesPanel";
 import { TemplatesPanel } from "./TemplatesPanel";
-import { loadLabelProducts, loadSourceLines } from "./products";
+import { loadLabelProducts, loadRequestLabelPrices, loadSourceLines } from "./products";
+import { readLabelDraft } from "./draft";
 
 const Designer = dynamic(() => import("./Designer"), { ssr: false, loading: () => <div className="fixed inset-0 z-110 grid place-items-center" style={{ background: "var(--t-bg-base)" }}>Abriendo el diseñador…</div> });
 const ScanReport = dynamic(() => import("./ScanReport"), { ssr: false });
@@ -29,7 +30,8 @@ type Tab = "imprimir" | "plantillas" | "impresoras" | "historial" | "escaneos";
 /**
  * RemHub Label Studio: imprimir etiquetas (QR, código de barras, nombre, referencia, precio…) en cualquier papel,
  * diseñar plantillas, configurar impresoras y ver el historial.
- *   ?productos=id:cantidad,id2:cantidad · ?ingreso=<id> · ?traslado=<id> · ?tab=plantillas|impresoras|historial
+ *   ?productos=id:cantidad,id2:cantidad · ?ingreso=<id> · ?traslado=<id> · ?pedido=<id>[&caja=N] · ?tab=plantillas|impresoras|historial
+ *   Sin ninguno de esos, vuelve la última lista de este equipo (draft.ts).
  *   &imprimir=1 → imprime solo apenas carga (p. ej. todas las etiquetas de un ingreso de factura).
  */
 export default function LabelStudioPage() {
@@ -80,9 +82,17 @@ export default function LabelStudioPage() {
       if (lines.length) window.setTimeout(() => setSeed({ lines, point: null, label: lines.length === 1 ? "Desde el producto" : `${lines.length} productos elegidos`, key: Date.now(), auto }), 0);
     } else if (ingreso || traslado || pedido) {
       void loadSourceLines(ingreso ? "ingreso" : traslado ? "traslado" : "pedido", (ingreso ?? traslado ?? pedido)!, { caja }).then(
-        (r) => setSeed({ ...r, key: Date.now(), auto }),
+        (r) => setSeed({ ...r, key: Date.now(), auto, ref: pedido && r.point ? { pedido, point: r.point } : null }),
         (e: Error) => void Swal.fire({ ...swal, icon: "error", title: e.message }),
       );
+    } else {
+      // Sin lista nueva en el enlace: vuelve la última lista de este equipo (borrador). Los precios de un pedido
+      // interno se piden otra vez a la base (solo si sigue elegido el punto que lo recibe).
+      const d = readLabelDraft(store.id);
+      if (d) {
+        const prices = d.ref && d.ref.point === d.point ? loadRequestLabelPrices(d.ref.pedido).catch(() => null) : Promise.resolve(null);
+        void prices.then((pr) => setSeed({ lines: d.lines, point: d.point || null, label: d.source ?? "Tu última lista", key: Date.now(), prices: pr, ref: d.ref, restoredAt: d.at }));
+      }
     }
     return () => window.clearTimeout(t);
   }, [store]);

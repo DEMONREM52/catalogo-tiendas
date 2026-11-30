@@ -1898,6 +1898,16 @@ export const RELEASES: Release[] = [
       { icon: "📦", text: "O solo las de una caja" },
     ],
   },
+  {
+    id: 184, date: "2026-11-30", title: "🏷️ Etiquetas: tu última lista se guarda sola",
+    summary: "En Etiquetas la lista de productos y cantidades se guarda sola en este equipo: si sales, recargas o se cierra la ventana, al volver sigue ahí (con los precios del punto, también si vino de un pedido interno). «Vaciar» o «Empezar de cero» la borran. Además, al elegir un producto en el buscador el cursor salta a su cantidad: escribes cuántas y con Enter vuelves al buscador. Abajo a la derecha está el botón «Imprimir» flotante para no bajar hasta el final.",
+    paths: ["/dashboard/etiquetas"],
+    demo: [
+      { icon: "📝", text: "La última lista vuelve sola" },
+      { icon: "🔢", text: "Eliges un producto y escribes la cantidad" },
+      { icon: "🖨️", text: "Botón «Imprimir» siempre a la mano" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
