@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Copy, Download, Loader2, Minus, Pencil, Plus, Printer, Search, Trash2, X } from "lucide-react";
 import Swal from "@/lib/swal";
 import { productLabelData, tokensIn, type LabelData } from "@/lib/labels/data";
@@ -234,6 +235,19 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
   const keys = usePickKeys(q ? hits.length : 0, (i) => { if (hits[i]) pickHit(hits[i].id); }, { onSearch: search.flush, onEscape: () => { setQ(""); setHits([]); } });
 
   // ------------------------------------------------------------ imprimir
+  // Botón flotante «Imprimir» (pedido del usuario 30/11/2026): para no bajar hasta el final. Se esconde cuando el
+  // botón de la lista ya está a la vista.
+  const canPrint = !busy && jobLabels.length > 0 && errors.length === 0 && !(usesQr && !qrKey);
+  const mainPrintRef = useRef<HTMLSpanElement | null>(null);
+  const [mainInView, setMainInView] = useState(false);
+  useEffect(() => {
+    const el = mainPrintRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setMainInView(Boolean(e?.isIntersecting)), { threshold: 0.6 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   async function print(auto = false) {
     if (busy || !jobLabels.length) return;
     if (needsBwip(template.design) && !codesReady) return void Swal.fire({ ...swal, icon: "info", title: "Un momento", text: "Se está preparando el generador de códigos (Data Matrix, PDF417 o GS1-128). Intenta otra vez en unos segundos." });
@@ -269,8 +283,19 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
     window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  const printFab = jobLabels.length && !mainInView && typeof document !== "undefined" ? createPortal(
+    <button type="button" onClick={() => void print()} disabled={!canPrint}
+      title={errors.length ? "Hay avisos en rojo: corrígelos para imprimir" : "Imprimir las etiquetas"}
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-60 inline-flex h-14 items-center gap-2 rounded-full px-5 text-base font-black text-white shadow-[0_14px_34px_-10px_rgba(0,0,0,.65)] transition active:scale-95 disabled:opacity-50"
+      style={{ background: "linear-gradient(135deg, var(--t-accent), color-mix(in oklab, var(--t-accent) 70%, #000))" }}>
+      {busy ? <Loader2 size={20} className="animate-spin" /> : <Printer size={20} />} Imprimir {productLabels ? productLabels.toLocaleString("es-CO") : ""}
+    </button>,
+    document.body,
+  ) : null;
+
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      {printFab}
       {/* ------------------------------------------------ productos */}
       <section className="space-y-3 rounded-2xl border p-3 sm:p-4" style={{ borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-card-bg) 90%, transparent)" }}>
         <div className="flex items-center justify-between gap-2">
@@ -403,9 +428,11 @@ export function PrintPanel({ store, templates, template, onTemplate, profiles, p
             {empty > 0 && jobLabels.length ? <> · {empty} posición{empty === 1 ? "" : "es"} vacía{empty === 1 ? "" : "s"}</> : null}
             {total > MAX_LABELS ? <span className="text-amber-500"> · máximo {MAX_LABELS.toLocaleString("es-CO")} por trabajo</span> : null}
           </span>
-          <Button variant="primary" icon={busy ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />} disabled={busy || !jobLabels.length || errors.length > 0 || (usesQr && !qrKey)} onClick={() => void print()}>
-            Imprimir {productLabels ? productLabels.toLocaleString("es-CO") : ""}
-          </Button>
+          <span ref={mainPrintRef}>
+            <Button variant="primary" icon={busy ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />} disabled={!canPrint} onClick={() => void print()}>
+              Imprimir {productLabels ? productLabels.toLocaleString("es-CO") : ""}
+            </Button>
+          </span>
         </div>
 
         {jobLabels.length ? (
