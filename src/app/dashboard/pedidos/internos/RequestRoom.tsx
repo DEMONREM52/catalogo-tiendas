@@ -28,6 +28,10 @@ import { useQtyAutosave } from "./qty-save";
 import { newKey, useRequestBoxes } from "./BoxesBoard";
 import { distribution } from "./boxes";
 import { BoxChips, BoxesPanel, PickBar, PickFab, PickMark, PickQty, BOX_ORANGE, useProductBoxes } from "./ProductBoxes";
+import { useCanEditRequests } from "./can-edit";
+import dynamic from "next/dynamic";
+// «Cambiar datos» solo se descarga cuando el dueño o un administrador la abre.
+const EditRequestSheet = dynamic(() => import("./EditRequestSheet").then((m) => m.EditRequestSheet), { ssr: false });
 
 const NO_ITEMS: SrItem[] = [];
 import { STOCK_REQUESTS_CHANGED_EVENT, SR_STATUS, SR_STEPS, isOpen, srError, timeAgo, type SrDetail, type SrItem, type SrSignStep } from "./types";
@@ -96,6 +100,9 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   }, [requestId]);
   const loadOthers = useCallback(async () => (await loadPeople())?.filter((p) => !p.me) ?? null, [loadPeople]);
   const data = loaded && loaded.id === requestId ? loaded.data : null;
+  // «✏️ Cambiar datos» (20261360): de dónde sale, para dónde va, quién lo pidió… solo dueño y administradores.
+  const canEditData = useCanEditRequests(data?.request.store_id);
+  const [editOpen, setEditOpen] = useState(false);
   const thumbs = useThumbs(data ? data.items.map((i) => i.product_id) : []);
   // Productos y cajas en un solo lugar (29/11/2026): panel de cajas arriba, la lista debajo y «Crear caja»
   // convierte la misma lista en selección. Antes eran dos pestañas («Lista de empaque» y «Cajas»).
@@ -1145,6 +1152,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
                         <summary className="grid h-8 w-8 cursor-pointer list-none place-items-center rounded-full border text-base font-black [&::-webkit-details-marker]:hidden" style={{ borderColor: "var(--t-card-border)" }} aria-label="Más opciones">⋯</summary>
                         <div className="absolute right-0 top-10 z-40 w-52 overflow-hidden rounded-2xl border p-1 shadow-xl" style={{ borderColor: "var(--t-card-border)", background: "var(--t-bg-base)" }}
                           onClick={(e) => { (e.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
+                          {canEditData ? <button type="button" onClick={() => setEditOpen(true)} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold">✏️ Cambiar datos</button> : null}
                           <button type="button" onClick={() => setCallPick({ video: true })} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold"><Video size={16} /> Videollamada</button>
                           <button type="button" onClick={() => { setMobileTab("chat"); kit.setSearching(true); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold"><Search size={16} /> Buscar en el chat</button>
                           <button type="button" onClick={async () => { if (requestId && (await muteChat("sr", requestId, ex?.muted_until ?? null))) void kit.reload(); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold"><BellOff size={16} /> {ex?.muted_until ? "Quitar silencio" : "Silenciar"}</button>
@@ -1177,6 +1185,12 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
               {r ? (
                 <p onClick={() => setHeadOpen((v) => !v)} className={`${headOpen ? "block" : "hidden"} mt-0.5 cursor-pointer sm:block text-[10px] sm:mt-1 sm:cursor-default sm:whitespace-normal sm:text-xs ${headOpen ? "" : "truncate"}`} style={{ color: "var(--t-muted)" }}>
                   Pidió <b style={{ color: "var(--t-text)" }}>{r.requested_by_name ?? "—"}</b> · {timeAgo(r.created_at)}{r.handled_by_name ? <> · Atiende <b style={{ color: "var(--t-text)" }}>{r.handled_by_name}</b></> : null}{r.needed_by ? ` · Para el ${new Date(`${r.needed_by}T12:00:00`).toLocaleDateString("es-CO")}` : ""}
+                  {canEditData && isOpen(r.status) ? (
+                    <button type="button" onClick={(e) => { e.stopPropagation(); setEditOpen(true); }} title="Cambiar de dónde sale, para dónde va, quién lo pidió, prioridad, fecha o nota"
+                      className="ml-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 align-middle text-[10px] font-bold transition hover:-translate-y-0.5 sm:text-[11px]" style={{ borderColor: "var(--t-card-border)", color: "var(--t-text)" }}>
+                      ✏️ Cambiar datos
+                    </button>
+                  ) : null}
                 </p>
               ) : null}
               {r && st ? (
@@ -1257,6 +1271,10 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
             })() : null}
             {data ? <ProductSearchModal open={productPick} onClose={() => setProductPick(false)} storeId={data.request.store_id} title="Enviar un producto al chat" onPick={(p) => { setProductPick(false); void kit.sendProduct(p.id); }} /> : null}
             {data ? <ForwardDialog open={Boolean(kit.forward)} storeId={data.request.store_id} onClose={() => kit.setForward(null)} onSend={kit.sendForward} /> : null}
+            {canEditData && editOpen ? (
+              <EditRequestSheet requestId={requestId} number={r?.number ?? null} open={editOpen} onClose={() => setEditOpen(false)}
+                onSaved={() => { void load(); onChanged(); }} />
+            ) : null}
             <CallPicker open={Boolean(callPick)} video={Boolean(callPick?.video)} title={r ? `Pedido interno #${r.number} · ${r.to_name} ↔ ${r.from_name}` : "Pedido interno"}
               load={loadCandidates} onCall={(to) => { if (requestId && callPick) startCall(requestId, callPick.video, to); }} onClose={() => setCallPick(null)} />
             <PeoplePicker open={peoplePick === "notify"} icon={<Bell size={17} />} color="#f59e0b" heading="Avisos de este chat" title={r ? `Pedido #${r.number} · ${r.to_name} ↔ ${r.from_name}` : "Pedido interno"}

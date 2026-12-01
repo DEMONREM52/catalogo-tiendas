@@ -1928,6 +1928,16 @@ export const RELEASES: Release[] = [
       { icon: "🔁", text: "Al abrirlo otra vez, se ve lo que quedó" },
     ],
   },
+  {
+    id: 187, date: "2026-12-01", title: "✏️ Pedidos internos: cambiar los datos del envío",
+    summary: "El dueño y los administradores pueden cambiar de dónde sale, para dónde va, quién lo pidió, la prioridad, para cuándo y la nota de un pedido interno, con «✏️ Cambiar datos» junto a «Pidió». Los lugares se cambian mientras no ha salido. Si cambia de dónde sale, vuelve a «Enviado» para que lo tome el lugar nuevo y, si ya habían chuleado el empaque, primero pregunta. No se puede si ya hay unidades en cajas, firmas o si está en un lote: dice qué falta. Todo queda en el chat y en la auditoría.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "✏️", text: "Toca «Cambiar datos» en el pedido" },
+      { icon: "📤", text: "Cambia de dónde sale, para dónde va o quién pidió" },
+      { icon: "💬", text: "Queda en el chat y les llega el aviso" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

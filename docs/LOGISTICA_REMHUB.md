@@ -34,6 +34,7 @@ Documento vivo del pedido «REMHUB LOGISTICS PRO» (supabase/migrations/ayuda.tx
 8. **No se reserva inventario** (decisión del usuario): sale al enviar, como hoy.
 9. **Se recibe todo de una vez** (decisión del usuario), con el chuleo de siempre. «Llegó esta caja» solo chulea los productos que quedan completos; el recibido (y el inventario) se confirma una sola vez.
 10. **El escáner nunca elige en un buscador:** lo leído se escribe y la persona elige (decisión del 27/11/2026). El único modo que actúa solo es «Escanear a una caja», que se abre a propósito, exige coincidencia exacta con un producto del pedido y no pasa de lo que falta.
+11. **Cambiar los datos del pedido (decisión del usuario, 01/12/2026; 20261360).** Solo el dueño o un administrador (`erp__store_boss`), con «✏️ Cambiar datos». De dónde sale y para dónde va: solo en «Enviado» o «Preparando», sin traslado y si no viene de un traslado de Inventario. Cambiar de dónde sale no se puede con unidades en cajas, firmas o lote; borra el chuleo de empaque (antes pregunta: `CONFIRM_PACK`) y las cajas vacías, y vuelve a «Enviado» sin quien lo atienda. Quién lo pidió, prioridad, para cuándo y nota: mientras esté abierto. Todo o nada, `for update`, en el chat y en la auditoría (`stock_request.edited`). Pruebas: `tests/sql/pedido_cambiar_datos.test.mjs` (46).
 
 ## 3. Fases
 
