@@ -76,8 +76,14 @@ export function EditRequestSheet({ requestId, number, open, onClose, onSaved }: 
   const dirty = Boolean(cur) && (srcChanged || dstChanged || byChanged || priority !== cur?.priority
     || (needed || null) !== (cur?.needed_by ?? null) || note.trim() !== (cur?.note ?? "").trim());
   const samePlace = Boolean(source && source === dest);
-  const pickedPerson = byChanged ? people.find((p) => p.user_id === by) : null;
   const tooLong = note.trim().length > 500;
+  // Quien pidió ve el pedido si es del punto al que LLEGA (o si ve todos los puntos). Si es del punto de donde sale,
+  // casi seguro quedó al revés (01/12/2026: el #82 quedó «sale de SEDE MANHATTAN, llega a Bodega» y María no lo veía).
+  const reqPerson = people.find((p) => p.user_id === (by || cur?.requested_by || ""));
+  const reqPoint = reqPerson && reqPerson.role !== "owner" && reqPerson.role !== "store_admin" ? reqPerson.point : null;
+  const reqMismatch = Boolean(reqPoint && dest && reqPoint !== nameOf(dest));
+  const looksInverted = Boolean(reqMismatch && reqPoint === nameOf(source));
+  const swap = () => { setSource(dest); setDest(source); };
 
   const effects: string[] = [];
   if (cur && srcChanged) {
@@ -119,7 +125,7 @@ export function EditRequestSheet({ requestId, number, open, onClose, onSaved }: 
   return createPortal(
     <AnimatePresence>
       {open ? (
-        <motion.div key="sr-edit" className="fixed inset-0 z-[350] grid place-items-end bg-black/55 p-3 backdrop-blur-[2px] sm:place-items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => { if (!busy) onClose(); }}>
+        <motion.div key="sr-edit" className="fixed inset-0 z-350 grid place-items-end bg-black/55 p-3 backdrop-blur-[2px] sm:place-items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => { if (!busy) onClose(); }}>
           <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()}
             role="dialog" aria-modal="true" aria-label="Cambiar datos del pedido"
             className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border shadow-2xl" style={{ borderColor: "var(--t-card-border)", background: "var(--t-bg-base)", color: "var(--t-text)" }}>
@@ -148,8 +154,15 @@ export function EditRequestSheet({ requestId, number, open, onClose, onSaved }: 
                       <Lock size={14} className="mt-0.5 shrink-0" /> <span>{locked}</span>
                     </p>
                   ) : null}
+                  {/* La ruta de la mercancía, con los mismos colores del encabezado del pedido. */}
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-black" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)" }}>
+                    <span className="rounded-md px-1.5 py-0.5" style={{ background: "color-mix(in oklab, #f59e0b 14%, transparent)", color: "#fbbf24" }}>📤 {nameOf(source)}</span>
+                    <span style={{ color: "var(--t-muted)" }}>→</span>
+                    <span className="rounded-md px-1.5 py-0.5" style={{ background: "color-mix(in oklab, #22c55e 14%, transparent)", color: "#4ade80" }}>📥 {nameOf(dest)}</span>
+                    <span className="w-full text-[11px] font-semibold" style={{ color: "var(--t-muted)" }}>La mercancía sale de la izquierda y llega al punto que la pide.</span>
+                  </div>
                   <label className="block">
-                    <span className={label} style={{ color: "#fbbf24" }}>📤 Sale de</span>
+                    <span className={label} style={{ color: "#fbbf24" }}>📤 La mercancía sale de</span> <span className="text-[11px]" style={{ color: "var(--t-muted)" }}>(quien despacha)</span>
                     <select className={field} style={fieldStyle} value={source} disabled={Boolean(locked) || busy} onChange={(e) => setSource(e.target.value)}>
                       {points.map((p) => <option key={p.id} value={p.id} disabled={!p.active && p.id !== cur.source_id}>{p.kind === "point" ? "📍" : "🏬"} {p.name}{p.active ? "" : " (inactivo)"}</option>)}
                     </select>
@@ -160,8 +173,12 @@ export function EditRequestSheet({ requestId, number, open, onClose, onSaved }: 
                       {blockers.map((b) => <p key={b}>• {b}</p>)}
                     </div>
                   ) : null}
+                  {!locked ? (
+                    <button type="button" onClick={swap} disabled={busy} className="mx-auto flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold" style={{ borderColor: "var(--t-card-border)" }}
+                      title="Cambiar de lado: lo que sale pasa a llegar y al revés">⇅ Invertir</button>
+                  ) : null}
                   <label className="block">
-                    <span className={label} style={{ color: "#4ade80" }}>📥 Va para</span>
+                    <span className={label} style={{ color: "#4ade80" }}>📥 Llega a</span> <span className="text-[11px]" style={{ color: "var(--t-muted)" }}>(el punto que pide)</span>
                     <select className={field} style={fieldStyle} value={dest} disabled={Boolean(locked) || busy} onChange={(e) => setDest(e.target.value)}>
                       {points.map((p) => <option key={p.id} value={p.id} disabled={!p.active && p.id !== cur.dest_id}>{p.kind === "point" ? "📍" : "🏬"} {p.name}{p.active ? "" : " (inactivo)"}</option>)}
                     </select>
@@ -178,8 +195,18 @@ export function EditRequestSheet({ requestId, number, open, onClose, onSaved }: 
                       ))}
                     </select>
                   </label>
-                  {pickedPerson?.point && pickedPerson.point !== nameOf(dest) ? (
-                    <p className="text-xs" style={{ color: "var(--t-muted)" }}>{pickedPerson.name} es de {pickedPerson.point}: si solo ve su punto, no verá este pedido.</p>
+                  {reqMismatch && reqPerson ? (
+                    <div className="space-y-1.5 rounded-xl px-3 py-2 text-xs font-semibold" style={{ background: "color-mix(in oklab, #f59e0b 16%, transparent)" }}>
+                      <p className="flex gap-1.5"><AlertTriangle size={14} className="mt-0.5 shrink-0" style={{ color: "#f59e0b" }} />
+                        <span><b>{reqPerson.name}</b> es de <b>{reqPoint}</b> y el pedido llega a <b>{nameOf(dest)}</b>: no lo verá en su lista.
+                          {looksInverted ? " Parece que quedó al revés." : ` Para que lo vea, que llegue a ${reqPoint} o cámbiale el punto en Usuarios.`}</span>
+                      </p>
+                      {looksInverted && !locked ? (
+                        <button type="button" onClick={swap} disabled={busy} className="rounded-full px-3 py-1 text-xs font-black text-white" style={{ background: "#f59e0b" }}>
+                          ⇅ Invertir: sale de {nameOf(dest)} y llega a {nameOf(source)}
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -200,7 +227,7 @@ export function EditRequestSheet({ requestId, number, open, onClose, onSaved }: 
                   </div>
                   <label className="block">
                     <span className={label} style={{ color: "var(--t-muted)" }}>📝 Nota</span>
-                    <textarea className={`${field} min-h-[64px] resize-y`} style={fieldStyle} value={note} disabled={busy} maxLength={600} onChange={(e) => setNote(e.target.value)} placeholder="Sin nota" />
+                    <textarea className={`${field} min-h-16 resize-y`} style={fieldStyle} value={note} disabled={busy} maxLength={600} onChange={(e) => setNote(e.target.value)} placeholder="Sin nota" />
                     {tooLong ? <span className="text-xs font-semibold" style={{ color: "#ef4444" }}>Máximo 500 letras.</span> : null}
                   </label>
                   {effects.length ? (
@@ -217,7 +244,7 @@ export function EditRequestSheet({ requestId, number, open, onClose, onSaved }: 
               <div className="flex gap-2 border-t px-4 py-3" style={{ borderColor: "var(--t-card-border)" }}>
                 <button type="button" onClick={onClose} disabled={busy} className="flex-1 rounded-full border px-4 py-2.5 text-sm font-bold" style={{ borderColor: "var(--t-card-border)" }}>Cancelar</button>
                 <button type="button" onClick={() => void save()} disabled={busy || !dirty || samePlace || blockers.length > 0 || tooLong}
-                  className="inline-flex flex-[2] items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-black text-white disabled:opacity-50" style={{ background: "var(--t-accent)" }}>
+                  className="inline-flex flex-2 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-black text-white disabled:opacity-50" style={{ background: "var(--t-accent)" }}>
                   {busy ? <Loader2 size={16} className="animate-spin" /> : <Pencil size={15} />} {busy ? "Guardando…" : dirty ? "Guardar cambios" : "Sin cambios"}
                 </button>
               </div>

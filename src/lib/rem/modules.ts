@@ -276,7 +276,7 @@ export const MODULES: ModuleInfo[] = [
       steps: [
         "Abre el pedido interno en Pedidos, pestaña «Pedidos internos» (solo el dueño o un administrador).",
         "Junto a «Pidió …» toca «✏️ Cambiar datos». En el celular, toca el encabezado o el menú «⋯».",
-        "Elige de dónde sale, para dónde va o quién lo pidió; también la prioridad, para cuándo y la nota.",
+        "Elige de dónde sale la mercancía (quien despacha) y a dónde llega (el punto que pide), o quién lo pidió; también la prioridad, para cuándo y la nota. Si quedó al revés, toca «⇅ Invertir».",
         "Lee «Al guardar» y toca «Guardar cambios». Si ya chulearon el empaque, te pregunta antes de borrarlo.",
       ],
       href: "/dashboard/pedidos?tab=internos", verified: true,

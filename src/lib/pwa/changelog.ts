@@ -1938,6 +1938,16 @@ export const RELEASES: Release[] = [
       { icon: "💬", text: "Queda en el chat y les llega el aviso" },
     ],
   },
+  {
+    id: 188, date: "2026-12-01", title: "⇅ Cambiar datos del pedido: más claro hacia dónde va la mercancía",
+    summary: "En «✏️ Cambiar datos» ahora dice «La mercancía sale de» (quien despacha) y «Llega a» (el punto que pide), con la ruta en colores como en el pedido y un botón «⇅ Invertir». Si quien pidió es de otro punto y no verá el pedido en su lista, lo avisa antes de guardar; si parece que quedó al revés, ofrece invertirlo con un toque.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "📤", text: "La mercancía sale de la bodega" },
+      { icon: "📥", text: "Llega al punto que la pide" },
+      { icon: "⇅", text: "¿Quedó al revés? Invertir" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
