@@ -31,6 +31,8 @@ import type { PublishState } from "@/lib/products/radar";
 import { ScanButton } from "@/components/scan/ScanButton";
 import { CodeToggle } from "@/components/products/CodeToggle";
 import { exactCodeSearch, useCodeSearch } from "@/lib/products/code-search";
+import { mapLimit } from "@/lib/net/map-limit";
+import { arrivedLabel, arrivedSince, fetchArrivals, type Arrival, type ArrivalCursor } from "./arrivals";
 
 type Category = { id: string; name: string; active?: boolean };
 
@@ -64,7 +66,10 @@ type Product = {
 type StatusFilter = "all" | "active" | "inactive";
 type StockFilter = "all" | "in" | "out" | "unlimited";
 type SocialFilter = "all" | "pending" | "prepared" | "none";
-type SortBy = "newest" | "oldest" | "name" | "price" | "price-desc" | "stock";
+/** arrived = «📥 Lo último que llegó»: por el último ingreso de mercancía de cada producto (arrivals.ts). */
+type SortBy = "newest" | "arrived" | "oldest" | "name" | "price" | "price-desc" | "stock";
+/** Rango de «Lo último que llegó»: 0 = todo, 1 = hoy, 7 y 30 días. */
+const ARRIVED_RANGES = [[0, "Todo"], [1, "Hoy"], [7, "7 días"], [30, "30 días"]] as const;
 type LandingFilter = "all" | "landing" | "no-landing";
 type ImageFilter = "all" | "with-image" | "without-image";
 
@@ -77,7 +82,7 @@ const SCROLL_KEY = "remhub:products-scroll";
 type ProductsView = {
   q: string; statusFilter: StatusFilter; stockFilter: StockFilter; categoryFilter: string; sortBy: SortBy;
   minPrice: string; maxPrice: string; landingFilter: LandingFilter; imageFilter: ImageFilter;
-  createdFrom: string; createdTo: string; socialFilter: SocialFilter; showFilters: boolean;
+  createdFrom: string; createdTo: string; socialFilter: SocialFilter; showFilters: boolean; arrivedDays: number;
 };
 type ProductsScroll = { y: number; count: number; mode: "list" | "search" };
 
@@ -93,13 +98,14 @@ function readProductsView(): ProductsView | null {
       statusFilter: oneOf(v.statusFilter, ["all", "active", "inactive"] as const, "all"),
       stockFilter: oneOf(v.stockFilter, ["all", "in", "out", "unlimited"] as const, "all"),
       categoryFilter: str(v.categoryFilter) || "all",
-      sortBy: oneOf(v.sortBy, ["newest", "oldest", "name", "price", "price-desc", "stock"] as const, "newest"),
+      sortBy: oneOf(v.sortBy, ["newest", "arrived", "oldest", "name", "price", "price-desc", "stock"] as const, "newest"),
       minPrice: str(v.minPrice), maxPrice: str(v.maxPrice),
       landingFilter: oneOf(v.landingFilter, ["all", "landing", "no-landing"] as const, "all"),
       imageFilter: oneOf(v.imageFilter, ["all", "with-image", "without-image"] as const, "all"),
       createdFrom: str(v.createdFrom), createdTo: str(v.createdTo),
       socialFilter: oneOf(v.socialFilter, ["all", "pending", "prepared", "none"] as const, "all"),
       showFilters: v.showFilters === true,
+      arrivedDays: ARRIVED_RANGES.some(([d]) => d === v.arrivedDays) ? Number(v.arrivedDays) : 0,
     };
   } catch { return null; }
 }
@@ -278,6 +284,12 @@ export default function ProductsListPage() {
   const [imageFilter, setImageFilter] = useState<ImageFilter>("all");
   const [createdFrom, setCreatedFrom] = useState("");
   const [createdTo, setCreatedTo] = useState("");
+  // «📥 Lo último que llegó»: rango, el ingreso de cada producto y por dónde va la lectura de ingresos.
+  const [arrivedDays, setArrivedDays] = useState(0);
+  const [arrivals, setArrivals] = useState<Record<string, Arrival>>({});
+  const [arrivalsEmpty, setArrivalsEmpty] = useState(false);
+  const arrivalCursor = useRef<ArrivalCursor>(null);
+  const arrivalSeen = useRef(new Set<string>());
 
   // Recordar la lista: primero se recupera cómo estaba y luego se carga con eso.
   const [restored, setRestored] = useState(false);
@@ -365,6 +377,10 @@ export default function ProductsListPage() {
       setStoreSlug(slug);
       setCatalogRetail(isRetailEnabled);
       await loadCategories(sb, sId);
+      if (sortBy === "arrived") {
+        await loadArrivalsPage(sb, sId, true);
+        return;
+      }
 
       const byLinks = categoryFilter !== "all" && (await categoryLinksAvailable(sb));
       let query = sb
@@ -406,10 +422,76 @@ export default function ProductsListPage() {
     }
   }
 
+  /**
+   * «📥 Lo último que llegó»: la lista sale de los ingresos (arrivals.ts), del más reciente al más viejo, con los
+   * mismos filtros de la base que la lista normal. reset = desde el principio.
+   */
+  async function loadArrivalsPage(sb: ReturnType<typeof supabaseBrowser>, sId: string, reset: boolean) {
+    const my = reqIdRef.current;
+    if (reset) {
+      arrivalCursor.current = null;
+      arrivalSeen.current = new Set();
+    }
+    const got = await fetchArrivals(sb, sId, {
+      cursor: arrivalCursor.current,
+      since: arrivedSince(arrivedDays),
+      seen: arrivalSeen.current,
+      want: reset ? firstLimit.current : PAGE_SIZE,
+    });
+    const byLinks = categoryFilter !== "all" && (await categoryLinksAvailable(sb));
+    const chunks: string[][] = [];
+    for (let i = 0; i < got.order.length; i += 150) chunks.push(got.order.slice(i, i + 150));
+    const res = await mapLimit(chunks, 3, async (ids) => {
+      let query = sb
+        .from("products")
+        .select(`${PRODUCT_COLUMNS}${byLinks ? CATEGORY_JOIN : ""}` as typeof PRODUCT_COLUMNS)
+        .eq("store_id", sId)
+        .in("id", ids);
+      if (statusFilter !== "all") query = query.eq("active", statusFilter === "active");
+      if (categoryFilter !== "all") query = byLinks ? query.eq("product_category_links.category_id", categoryFilter) : query.eq("category_id", categoryFilter);
+      if (stockFilter === "in") query = query.gt("stock", 0);
+      if (stockFilter === "out") query = query.eq("stock", 0);
+      if (stockFilter === "unlimited") query = query.is("stock", null);
+      if (minPrice.trim()) query = query.gte("price_retail", Number(minPrice));
+      if (maxPrice.trim()) query = query.lte("price_retail", Number(maxPrice));
+      if (createdFrom) query = query.gte("created_at", localDateStart(createdFrom));
+      if (createdTo) query = query.lt("created_at", localDateAfterEnd(createdTo));
+      const { data, error } = await query;
+      if (error) throw error;
+      return (data ?? []) as Product[];
+    });
+    for (const r of res) if (!r.ok) throw r.error;
+    if (reqIdRef.current !== my) return; // se cambió el filtro o se recargó mientras leía
+    const rank = (id: string) => got.arrivals[id]?.rank ?? Number.MAX_SAFE_INTEGER;
+    const rows = normalizeProducts(res.flatMap((r) => (r.ok ? r.value : []))).sort((a, b) => rank(a.id) - rank(b.id));
+    arrivalCursor.current = got.cursor;
+    setArrivals((cur) => (reset ? got.arrivals : { ...cur, ...got.arrivals }));
+    setProducts((prev) => {
+      if (reset) return rows;
+      const seen = new Set(prev.map((x) => x.id));
+      return [...prev, ...rows.filter((x) => !seen.has(x.id))];
+    });
+    setHasMore(got.more);
+    setCursor(null);
+    if (reset) setArrivalsEmpty(!got.any);
+  }
+
   // ✅ cargar más (modo normal)
   async function loadMore() {
     if (isSearchMode) return;
-    if (loadingMore || !hasMore || !storeId || !cursor) return;
+    if (loadingMore || !hasMore || !storeId) return;
+    if (sortBy === "arrived") {
+      setLoadingMore(true);
+      try {
+        await loadArrivalsPage(supabaseBrowser(), storeId, false);
+      } catch (e) {
+        await Swal.fire({ icon: "error", title: "Error cargando más", text: (e as { message?: string } | null)?.message ?? "Error", background: "#0b0b0b", color: "#fff" });
+      } finally {
+        setLoadingMore(false);
+      }
+      return;
+    }
+    if (!cursor) return;
 
     setLoadingMore(true);
     try {
@@ -656,7 +738,7 @@ export default function ProductsListPage() {
         setQ(v.q); setStatusFilter(v.statusFilter); setStockFilter(v.stockFilter); setCategoryFilter(v.categoryFilter);
         setSortBy(v.sortBy); setMinPrice(v.minPrice); setMaxPrice(v.maxPrice); setLandingFilter(v.landingFilter);
         setImageFilter(v.imageFilter); setCreatedFrom(v.createdFrom); setCreatedTo(v.createdTo); setSocialFilter(v.socialFilter);
-        setShowFilters(v.showFilters);
+        setShowFilters(v.showFilters); setArrivedDays(v.arrivedDays);
       }
       // ?categoria=<id> (desde Categorías → «Ver productos»): la lista de esa categoría, sin otros filtros. El dato
       // se quita de la dirección para que al recargar quede la vista que la persona tenía.
@@ -689,9 +771,9 @@ export default function ProductsListPage() {
   // Se guarda cada cambio de búsqueda o filtros.
   useEffect(() => {
     if (!restored) return;
-    const view: ProductsView = { q, statusFilter, stockFilter, categoryFilter, sortBy, minPrice, maxPrice, landingFilter, imageFilter, createdFrom, createdTo, socialFilter, showFilters };
+    const view: ProductsView = { q, statusFilter, stockFilter, categoryFilter, sortBy, minPrice, maxPrice, landingFilter, imageFilter, createdFrom, createdTo, socialFilter, showFilters, arrivedDays };
     try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* sin almacenamiento */ }
-  }, [restored, q, statusFilter, stockFilter, categoryFilter, sortBy, minPrice, maxPrice, landingFilter, imageFilter, createdFrom, createdTo, socialFilter, showFilters]);
+  }, [restored, q, statusFilter, stockFilter, categoryFilter, sortBy, minPrice, maxPrice, landingFilter, imageFilter, createdFrom, createdTo, socialFilter, showFilters, arrivedDays]);
 
   // Hasta dónde se bajó (para volver ahí al regresar de un producto).
   useEffect(() => { listNow.current = { count: products.length, mode: isSearchMode ? "search" : "list" }; });
@@ -780,6 +862,10 @@ export default function ProductsListPage() {
     };
   }, [products, storeId]);
 
+  // «Lo último que llegó» lee otra fuente (los ingresos): entrar, salir o cambiar su rango recarga la lista.
+  // Los demás órdenes se resuelven aquí mismo, sin volver a la base.
+  const arrivedKey = sortBy === "arrived" ? `arrived:${arrivedDays}` : "";
+
   // búsqueda dinámica PRO: cuando cambia texto o filtros
   useEffect(() => {
     if (!storeId) return;
@@ -820,7 +906,7 @@ export default function ProductsListPage() {
     })();
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storeId, dq, statusFilter, categoryFilter, stockFilter, minPrice, maxPrice, createdFrom, createdTo, codeOnly]);
+  }, [storeId, dq, statusFilter, categoryFilter, stockFilter, minPrice, maxPrice, createdFrom, createdTo, codeOnly, arrivedKey]);
 
   const filtered = useMemo(() => {
     const matching = products.filter((product) => {
@@ -846,7 +932,10 @@ export default function ProductsListPage() {
       if (imageFilter === "without-image" && hasImage) return false;
       return true;
     });
+    const arrivedRank = (id: string) => arrivals[id]?.rank ?? Number.MAX_SAFE_INTEGER;
     return matching.sort((a, b) => {
+      // Mientras se busca, el orden es el del buscador (por parecido).
+      if (sortBy === "arrived") return isSearchMode ? 0 : arrivedRank(a.id) - arrivedRank(b.id);
       if (sortBy === "newest") return b.created_at.localeCompare(a.created_at);
       if (sortBy === "oldest") return a.created_at.localeCompare(b.created_at);
       if (sortBy === "name") return a.name.localeCompare(b.name, "es", { sensitivity: "base" });
@@ -856,7 +945,7 @@ export default function ProductsListPage() {
       const stockB = b.stock === null ? Number.POSITIVE_INFINITY : b.stock;
       return stockB - stockA;
     });
-  }, [categoryFilter, createdFrom, createdTo, imageFilter, landingFilter, maxPrice, minPrice, products, socialFilter, socialStatuses, sortBy, statusFilter, stockFilter]);
+  }, [arrivals, categoryFilter, createdFrom, createdTo, imageFilter, isSearchMode, landingFilter, maxPrice, minPrice, products, socialFilter, socialStatuses, sortBy, statusFilter, stockFilter]);
 
   const activeFilterCount = [
     Boolean(q.trim()),
@@ -870,7 +959,10 @@ export default function ProductsListPage() {
     Boolean(maxPrice.trim()),
     Boolean(createdFrom),
     Boolean(createdTo),
+    sortBy === "arrived" && arrivedDays > 0,
   ].filter(Boolean).length;
+  // «Lo último que llegó» sin ningún ingreso a la vista (no hubo, o la persona no puede ver las compras).
+  const noArrivals = sortBy === "arrived" && !isSearchMode && arrivalsEmpty;
 
   // REM: buscar y manejar productos hablando («Ren, búscame en los productos la cámara sc30a»). Lee siempre lo último
   // de la pantalla. Sin dependencias a propósito: se actualiza en cada render (solo guarda funciones y lo que se ve).
@@ -919,6 +1011,7 @@ export default function ProductsListPage() {
     setCreatedFrom("");
     setCreatedTo("");
     setSortBy("newest");
+    setArrivedDays(0);
   }
 
   return (
@@ -1044,6 +1137,7 @@ export default function ProductsListPage() {
 
               <select className={`${clsInput()} ${showFilters ? "" : "hidden"} sm:block`} value={sortBy} onChange={(e) => setSortBy(e.target.value as SortBy)}>
                 <option value="newest">Más nuevos</option>
+                <option value="arrived">📥 Lo último que llegó</option>
                 <option value="oldest">Más antiguos</option>
                 <option value="name">Nombre (A-Z)</option>
                 <option value="price">Precio detal</option>
@@ -1051,6 +1145,23 @@ export default function ProductsListPage() {
                 <option value="stock">Stock</option>
               </select>
             </div>
+            {sortBy === "arrived" ? (
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border px-3 py-2 text-xs" style={{ borderColor: "color-mix(in oklab, var(--t-accent) 35%, transparent)", background: "var(--t-accent-soft)" }}>
+                <span className="font-bold">📥 Lo último que llegó</span>
+                <span className="min-w-0 flex-1 basis-48 text-muted">
+                  {isSearchMode ? "Mientras buscas, el orden es por parecido. Borra la búsqueda para ver lo que llegó." : "Por el último ingreso de mercancía de cada producto, del más reciente al más viejo."}
+                </span>
+                <span className="flex flex-wrap gap-1" role="group" aria-label="Llegó en">
+                  {ARRIVED_RANGES.map(([d, label]) => (
+                    <button key={d} type="button" onClick={() => setArrivedDays(d)} aria-pressed={arrivedDays === d}
+                      className="rounded-full border px-2.5 py-1 font-bold transition"
+                      style={arrivedDays === d ? { borderColor: "var(--t-accent)", background: "var(--t-accent)", color: "var(--t-on-accent)" } : { borderColor: "var(--t-card-border)", background: "var(--t-card-bg)" }}>
+                      {label}
+                    </button>
+                  ))}
+                </span>
+              </div>
+            ) : null}
             <div className="mt-1.5 hidden px-0.5 md:block"><PhotoIndexStatus storeId={storeId} /></div>
 
             <div className={`${showFilters ? "" : "hidden"} md:block`}>
@@ -1155,9 +1266,11 @@ export default function ProductsListPage() {
           <div className={`${clsWrap()} p-3`}><SkeletonList rows={8} label="Cargando productos…" /></div>
         ) : filtered.length === 0 ? (
           <div className={`${clsWrap()} p-6`}>
-            <p className="font-semibold">No hay resultados</p>
+            <p className="font-semibold">{noArrivals ? "No hay ingresos para mostrar" : "No hay resultados"}</p>
             <p className="mt-1 text-sm text-[color:var(--t-muted)]">
-              {hasMoreSearch || hasMore
+              {noArrivals
+                ? `No encontré ingresos de mercancía${arrivedDays === 1 ? " de hoy" : arrivedDays ? ` en los últimos ${arrivedDays} días` : ""}. Si sabes que sí hubo, puede que tu usuario no tenga permiso para ver las compras (Ingresos) de ese punto.`
+                : hasMoreSearch || hasMore
                 ? "No hay coincidencias en los productos cargados. Puedes cargar más o ajustar los filtros."
                 : "Prueba cambiando filtros o la búsqueda."}
             </p>
@@ -1223,6 +1336,17 @@ export default function ProductsListPage() {
                         >
                           {stockLabel(p.stock)}
                         </span>
+
+                        {sortBy === "arrived" && arrivals[p.id] ? (() => {
+                          const a = arrivals[p.id];
+                          return (
+                            <a href={`/comprobante/ingreso/${a.purchaseId}?elegir=1`} target="_blank" rel="noreferrer"
+                              title={`Ingreso #${a.number}${a.invoiceRef ? ` · Fact. ${a.invoiceRef}` : ""}: ver el comprobante`}
+                              className={`${clsChipBase()} border-[color-mix(in_oklab,var(--t-accent)_35%,transparent)] bg-(--t-accent-soft) hover:brightness-110`}>
+                              📥 Llegó {arrivedLabel(a.at)} · {a.qty.toLocaleString("es-CO")} und. · #{a.number}
+                            </a>
+                          );
+                        })() : null}
                       </div>
 
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[color:var(--t-muted)]">

@@ -33,6 +33,16 @@ test("lo que se le sigue diciendo en Productos", () => {
   assert.deepEqual(k("muéstrame solo los inactivos"), { kind: "filter", status: "inactive" });
   assert.deepEqual(k("ordénalos por precio"), { kind: "sort", by: "price" });
   assert.deepEqual(k("los más caros primero"), { kind: "sort", by: "price-desc" });
+  // «Necesito ver lo que ha llegado nuevo, lo último que ha tenido ingreso».
+  assert.deepEqual(k("muéstrame lo último que llegó"), { kind: "sort", by: "arrived" });
+  assert.deepEqual(k("¿qué ha llegado nuevo?"), { kind: "sort", by: "arrived" });
+  assert.deepEqual(k("lo nuevo que entró"), { kind: "sort", by: "arrived" });
+  assert.deepEqual(k("los últimos ingresos"), { kind: "sort", by: "arrived" });
+  assert.deepEqual(k("búscame lo que llegó"), { kind: "sort", by: "arrived" }, "no es un nombre para buscar");
+  assert.deepEqual(k("ordénalos por llegada"), { kind: "sort", by: "arrived" });
+  assert.deepEqual(k("ordénalos por los más nuevos"), { kind: "sort", by: "newest" });
+  assert.deepEqual(k("abre el que llegó"), { kind: "open", index: null, name: "que llego" }, "abrir sigue siendo abrir");
+  assert.deepEqual(k("busca la llegada de los carros"), { kind: "search", query: "llegada de los carros" });
   assert.deepEqual(k("ahora busca la zapatera"), { kind: "search", query: "zapatera" });
   assert.deepEqual(k("limpia"), { kind: "clear" });
   assert.deepEqual(k("listo"), { kind: "stop" });

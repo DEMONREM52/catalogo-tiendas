@@ -11,7 +11,7 @@ export type ProductsCommand =
   | { kind: "open"; index: number | null; name: string | null }
   | { kind: "toggle"; active: boolean; index: number | null; name: string | null }
   | { kind: "filter"; status?: "all" | "active" | "inactive"; stock?: "all" | "in" | "out" }
-  | { kind: "sort"; by: "newest" | "oldest" | "name" | "price" | "price-desc" | "stock" }
+  | { kind: "sort"; by: "newest" | "arrived" | "oldest" | "name" | "price" | "price-desc" | "stock" }
   | { kind: "clear" }
   | { kind: "stop" }
   | { kind: "help" }
@@ -24,6 +24,9 @@ const LEAD = "(?:(?:yo )?(?:quiero|necesito|quisiera)(?: que)?(?: me)? |(?:me )?
 const SEARCH_VERB = "(?:buscame|buscalo|buscala|busques|busca|buscar|buscas|encuentrame|encuentra|encuentres|encontrar)";
 const SEARCH_RE = new RegExp(`^${LEAD}${SEARCH_VERB}(?:\\s+(.*))?$`);
 const PLACE = /\b(?:en|dentro de|entre) (?:los |el |la |las |mis |todos los )?(?:productos?|catalogos?|inventario|lista de productos|referencias)\b/g;
+
+/** Lo que llegó: «lo último que llegó», «qué ha llegado», «lo nuevo que entró», «los últimos ingresos». */
+const ARRIVED_RE = /\b(?:(?:que|q) (?:(?:ha|han) )?(?:llego|llegaron|llegado|entro|entraron|ingreso|ingresaron)|ultimos? ingresos?|ultima mercancia|mercancia nueva|recien llegad[oa]s?)\b/;
 
 /** «la cámara sc30a por favor» → «camara sc30a». */
 function cleanQuery(q: string): string {
@@ -86,6 +89,12 @@ export function parseProductsCommand(text: string, awaiting: "query" | "confirm"
   if (/^(?:listo|gracias|eso es todo|nada mas|nada|chao|adios|ya|ya esta|termina|terminar|salir|para|parar|detente)$/.test(t)) return { kind: "stop" };
   if (/^(?:ayuda|que puedes hacer|que puedo decir|que mas puedes hacer|que haces)$/.test(t)) return { kind: "help" };
 
+  // «Muéstrame lo último que llegó», «¿qué ha llegado nuevo?», «los últimos ingresos»: por el último ingreso.
+  // Antes de buscar («búscame lo que llegó» no es un nombre), pero no si es para inactivar o abrir uno («abre el que llegó»).
+  if (ARRIVED_RE.test(t) && !/^(?:(?:por favor|ahora|y) )?(?:inactiva|desactiva|activa|reactiva|abre|edita|oculta|apaga|prende)/.test(t)) {
+    return { kind: "sort", by: "arrived" };
+  }
+
   const search = searchRequest(t);
   if (search !== null) return { kind: "search", query: search };
 
@@ -114,6 +123,7 @@ export function parseProductsCommand(text: string, awaiting: "query" | "confirm"
     if (/precio|barato/.test(by)) return { kind: "sort", by: "price" };
     if (/nombre|alfabet/.test(by)) return { kind: "sort", by: "name" };
     if (/existencia|stock|cantidad|unidades/.test(by)) return { kind: "sort", by: "stock" };
+    if (/llegada|llego|ingreso|entrada/.test(by)) return { kind: "sort", by: "arrived" };
     if (/viejo|antiguo/.test(by)) return { kind: "sort", by: "oldest" };
     if (/nuevo|reciente/.test(by)) return { kind: "sort", by: "newest" };
   }

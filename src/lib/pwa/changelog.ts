@@ -1948,6 +1948,16 @@ export const RELEASES: Release[] = [
       { icon: "⇅", text: "¿Quedó al revés? Invertir" },
     ],
   },
+  {
+    id: 189, date: "2026-12-01", title: "📥 Productos: ver lo último que llegó",
+    summary: "En Productos, en el orden (donde dice «Más nuevos»), elige «📥 Lo último que llegó»: primero salen los productos del ingreso de mercancía más reciente. Cada uno dice cuándo llegó, cuántas unidades y el N.º de ingreso (tócalo para ver el comprobante). Arriba eliges Todo, Hoy, 7 días o 30 días, y los demás filtros siguen funcionando. Con REM en Productos también puedes decir «muéstrame lo último que llegó».",
+    paths: ["/dashboard/products"],
+    demo: [
+      { icon: "📥", text: "Lo último que llegó, primero" },
+      { icon: "🧾", text: "Llegó hoy · 40 und. · Ingreso #345" },
+      { icon: "📅", text: "Hoy, 7 días o 30 días" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

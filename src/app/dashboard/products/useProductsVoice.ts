@@ -23,7 +23,7 @@ export type ProductsVoiceApi = {
   clear: () => void;
   setStatus: (v: "all" | "active" | "inactive") => void;
   setStock: (v: "all" | "in" | "out") => void;
-  setSort: (v: "newest" | "oldest" | "name" | "price" | "price-desc" | "stock") => void;
+  setSort: (v: "newest" | "arrived" | "oldest" | "name" | "price" | "price-desc" | "stock") => void;
   toggle: (id: string) => Promise<boolean>;
   open: (id: string) => void;
 };
@@ -34,6 +34,7 @@ const EXAMPLES = [
   "Abre el primero",
   "Inactiva el dos",
   "Solo los agotados",
+  "Lo último que llegó",
   "Ordénalos por precio",
   "Limpia",
 ];
@@ -173,6 +174,12 @@ export function useProductsVoice(apiRef: React.RefObject<ProductsVoiceApi | null
           return reply(`Te muestro ${what}: ${now.length >= 20 ? "20 o más" : plural(now.length, "producto", "productos")}. ¿Algo más?`);
         }
         case "sort": {
+          if (cmd.by === "arrived") {
+            // Con una búsqueda escrita el orden sería por parecido: se borra para ver lo que llegó.
+            if (api().view().q.trim()) api().setQuery("");
+            api().setSort("arrived");
+            return reply("Te muestro lo último que llegó, del ingreso más reciente al más viejo. ¿Algo más?");
+          }
           api().setSort(cmd.by);
           const label = { newest: "los más nuevos primero", oldest: "los más viejos primero", name: "por nombre", price: "del más barato al más caro", "price-desc": "del más caro al más barato", stock: "por existencias" }[cmd.by];
           return reply(`Ordenados ${label}. ¿Algo más?`);

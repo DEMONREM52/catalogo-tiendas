@@ -128,7 +128,7 @@ export const MODULES: ModuleInfo[] = [
   {
     id: "products", name: "Productos", path: "/dashboard/products",
     aliases: "productos articulos referencias items mercancia catalogo de productos", keys: "producto|productos|articulos|referencias",
-    about: "Es la lista de productos de la tienda: los buscas, los filtras, los editas, cambias fotos y precios, los activas o inactivas y los marcas para publicar en redes con Publícame. En «🔢 Códigos» se activan los códigos automáticos (PREFIJO + N.º interno, con prefijo de la tienda, por categoría o propio del producto; los códigos escritos a mano pasan al código de barras). Junto al buscador, la casilla «Código» busca solo el código exacto (1598 no trae 15980), y así funciona también en el POS, Inventario, Pedidos, la Lista general y Etiquetas. Si tocas el nombre de un producto en la lista se abre la edición rápida (foto, nombre, código de barras, categorías y descripción). Con F2 buscas otro producto para editar, también desde la pantalla de editar; si tienes cambios sin guardar te pregunta si guardas antes de cambiar. En cada producto, en Precios, «Precio en los puntos» muestra lo que cobra el POS de cada punto (el precio de la tienda con la regla del punto). También ahí eliges qué etiquetas se ven en el catálogo y desde/hasta cuándo: Llegó nuevo, Bajó de precio (con el precio de antes que escribas), En promoción y Destacado.",
+    about: "Es la lista de productos de la tienda: los buscas, los filtras, los editas, cambias fotos y precios, los activas o inactivas y los marcas para publicar en redes con Publícame. En «🔢 Códigos» se activan los códigos automáticos (PREFIJO + N.º interno, con prefijo de la tienda, por categoría o propio del producto; los códigos escritos a mano pasan al código de barras). Junto al buscador, la casilla «Código» busca solo el código exacto (1598 no trae 15980), y así funciona también en el POS, Inventario, Pedidos, la Lista general y Etiquetas. Si tocas el nombre de un producto en la lista se abre la edición rápida (foto, nombre, código de barras, categorías y descripción). Con F2 buscas otro producto para editar, también desde la pantalla de editar; si tienes cambios sin guardar te pregunta si guardas antes de cambiar. En el orden, «📥 Lo último que llegó» pone primero los productos del ingreso de mercancía más reciente: cada uno dice cuándo llegó, cuántas unidades y el N.º de ingreso (al tocarlo abre el comprobante), y arriba eliges Todo, Hoy, 7 días o 30 días. Solo muestra los ingresos que la persona puede ver (permiso de compras de su punto). En cada producto, en Precios, «Precio en los puntos» muestra lo que cobra el POS de cada punto (el precio de la tienda con la regla del punto). También ahí eliges qué etiquetas se ven en el catálogo y desde/hasta cuándo: Llegó nuevo, Bajó de precio (con el precio de antes que escribas), En promoción y Destacado.",
     creates: ["/dashboard/products/crear", "/dashboard/products/importar"],
     howto: [{
       id: "products.create", goal: "crear un producto", keywords: "producto articulo referencia item",
@@ -159,6 +159,15 @@ export const MODULES: ModuleInfo[] = [
         "Toca «✅ Aplicar» y confirma. Si alguien cambió un producto mientras revisabas, ese no se toca y te avisa.",
       ],
       href: "/dashboard/products/importar", verified: true,
+    }, {
+      id: "products.arrived", goal: "ver lo último que llegó", keywords: "llego nuevo ultimo ingreso ultimos ingresos mercancia nueva recien llegados entro filtro llegada",
+      steps: [
+        "Abre Productos. En el celular, toca primero «⚙️ Filtros».",
+        "En el orden (donde dice «Más nuevos») elige «📥 Lo último que llegó».",
+        "Arriba de la lista elige desde cuándo: Todo, Hoy, 7 días o 30 días.",
+        "Cada producto dice «📥 Llegó…» con las unidades y el N.º de ingreso; tócalo para ver el comprobante. Abajo, «Cargar más» trae ingresos más viejos.",
+      ],
+      href: "/dashboard/products", verified: true,
     }],
   },
   {
