@@ -190,7 +190,9 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
   const [expiryAsk, setExpiryAsk] = useState<{ purchaseId: string; number: number | null; lines: ExpiryLine[] } | null>(null);
   const [expiryOpen, setExpiryOpen] = useState(false);
   const canCreateProducts = ctx.can("products");
-  const pricing = usePurchasePricing(ctx.storeId, form.lines.map((l) => l.product_id), canBuy && canPrices, editing?.id ?? null);
+  // Sube al guardar: el % y los precios se vuelven a leer de la base (no los de antes de guardar).
+  const [pricingRev, setPricingRev] = useState(0);
+  const pricing = usePurchasePricing(ctx.storeId, form.lines.map((l) => l.product_id), canBuy && canPrices, editing?.id ?? null, pricingRev);
   const search = usePurchaseSearch(ctx.storeId, suppliers);
   const reloadHistory = search.reload;
   const defaultWh = form.warehouse || active.find((w) => w.is_default)?.id || active[0]?.id || "";
@@ -494,17 +496,29 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
     // Los % de ganancia escritos se guardan en cada producto (los 5 precios); la base recalcula los precios con el nuevo costo.
     const marked = canPrices ? valid.filter((l) => l.markup !== null && l.markup !== undefined) : [];
     const saveMarkups = async () => {
-      if (!marked.length) return;
-      const sb = supabaseBrowser();
-      let failed = 0;
-      const uniq = [...new Map(marked.map((l) => [l.product_id, Number(l.markup)])).entries()];
-      for (let i = 0; i < uniq.length; i += 8) {
-        const res = await Promise.all(uniq.slice(i, i + 8).map(([id, m]) =>
-          sb.from("products").update({ markup_1: m, markup_2: m, markup_3: m, markup_4: m, markup_5: m }).eq("id", id).eq("store_id", ctx.storeId)));
-        failed += res.filter((r) => r.error).length;
+      try {
+        if (!marked.length) return;
+        const sb = supabaseBrowser();
+        let failed = 0;
+        let firstError: string | null = null;
+        const uniq = [...new Map(marked.map((l) => [l.product_id, Number(l.markup)])).entries()];
+        for (let i = 0; i < uniq.length; i += 8) {
+          // «select("id")»: si la base no cambió el producto (0 filas), también cuenta como no guardado.
+          const res = await Promise.all(uniq.slice(i, i + 8).map(([id, m]) =>
+            sb.from("products").update({ markup_1: m, markup_2: m, markup_3: m, markup_4: m, markup_5: m }).eq("id", id).eq("store_id", ctx.storeId).select("id")));
+          for (const r of res) {
+            if (r.error || !r.data?.length) {
+              failed++;
+              firstError ??= r.error ? errorMessage(r.error) : null;
+            }
+          }
+        }
+        if (failed) void toast("Algunos % de ganancia no se guardaron", "warning", `${failed} de ${uniq.length} producto(s). ${firstError ?? "Revisa tu permiso «Cambiar precios»."}`);
+        else void toast(`Precios actualizados en ${uniq.length} producto(s)`, "success", "Con el % que escribiste para los 5 precios.");
+      } finally {
+        // Lo que se ve en el ingreso se vuelve a leer de la base (el % y el precio que quedaron de verdad).
+        setPricingRev((n) => n + 1);
       }
-      if (failed) void toast("Algunos % de ganancia no se guardaron", "warning", `${failed} de ${uniq.length} producto(s). Revisa tu permiso «Precios de productos».`);
-      else void toast(`Precios actualizados en ${uniq.length} producto(s)`, "success", "Con el % que escribiste para los 5 precios.");
     };
     const saveNotes = async (purchaseId: string) => {
       const { error: noteError } = await supabaseBrowser().rpc("erp_purchase_set_notes", { p_purchase: purchaseId, p_notes: notes });

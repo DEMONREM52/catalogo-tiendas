@@ -53,10 +53,19 @@ export function uniformMarkup(info?: ProductPriceInfo): number | null {
   return m.every((x) => x === m[0]) ? (m[0] as number) : null;
 }
 
-export function usePurchasePricing(storeId: string, productIds: string[], enabled: boolean, editingId: string | null = null): PurchasePricing | null {
+const NO_INFO: Record<string, ProductPriceInfo> = {};
+
+/**
+ * `rev`: súbelo después de guardar. Lo leído (precios, % y último costo) vale solo para el ingreso abierto y hasta
+ * guardar: al guardar o al abrir otro ingreso se vuelve a leer de la base (antes se quedaba con lo de la primera vez
+ * y, al volver a abrir, mostraba el % y el precio de antes aunque ya estuvieran cambiados — 01/12/2026).
+ */
+export function usePurchasePricing(storeId: string, productIds: string[], enabled: boolean, editingId: string | null = null, rev = 0): PurchasePricing | null {
   const [cfg, setCfg] = useState<Omit<PurchasePricing, "info" | "editingAt"> | null>(null);
   const [editingAt, setEditingAt] = useState<string | null>(null);
-  const [info, setInfo] = useState<Record<string, ProductPriceInfo>>({});
+  const epoch = `${storeId}|${editingId ?? ""}|${rev}`;
+  const [cache, setCache] = useState<{ epoch: string; info: Record<string, ProductPriceInfo> }>({ epoch, info: NO_INFO });
+  const info = cache.epoch === epoch ? cache.info : NO_INFO;
   const key = useMemo(() => [...new Set(productIds)].sort().join(","), [productIds]);
 
   useEffect(() => {
@@ -112,11 +121,11 @@ export function usePurchasePricing(storeId: string, productIds: string[], enable
           };
         }
       }
-      if (alive) setInfo((cur) => ({ ...cur, ...next }));
+      if (alive) setCache((cur) => ({ epoch, info: { ...(cur.epoch === epoch ? cur.info : NO_INFO), ...next } }));
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storeId, key, enabled]);
+  }, [storeId, key, enabled, epoch]);
 
   return useMemo(() => (enabled && cfg ? { ...cfg, info, editingAt } : null), [enabled, cfg, info, editingAt]);
 }

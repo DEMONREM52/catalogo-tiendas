@@ -1918,6 +1918,16 @@ export const RELEASES: Release[] = [
       { icon: "🔢", text: "La cantidad se cambia cuando quieras" },
     ],
   },
+  {
+    id: 186, date: "2026-12-01", title: "🧾 Ingresos: el % de venta guardado se ve al volver a abrir",
+    summary: "En el ingreso de factura, después de guardar, el «% venta» y el precio de cada producto se vuelven a leer de la base. Antes, al volver a abrir el ingreso sin recargar la página, se veían el % y el precio de antes (por ejemplo 15 % y $22.000) aunque ya hubieran quedado en 22 % y $23.000. Si un % no se guarda, ahora lo dice en vez de decir «Precios actualizados».",
+    paths: ["/dashboard/inventario"],
+    demo: [
+      { icon: "✍️", text: "Escribe el % de venta" },
+      { icon: "💾", text: "Guarda el ingreso" },
+      { icon: "🔁", text: "Al abrirlo otra vez, se ve lo que quedó" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
