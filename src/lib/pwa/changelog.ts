@@ -1978,6 +1978,15 @@ export const RELEASES: Release[] = [
       { icon: "📱", text: "Más ancho útil en celular y tableta" },
     ],
   },
+  {
+    id: 192, date: "2026-12-02", title: "🛒 POS: la cantidad y el carrito se abren en tu pantalla",
+    summary: "En ventanas de menos de 1.024 px (tableta, computador con la ventana a medias), al tocar un producto la ventanita de la cantidad salía al fondo de la página y la sombra solo tapaba la tarjeta. Ahora se abre abajo en tu pantalla, igual que el carrito, «Cobrar» y «Venta lista». También se arreglan las ventanas de otras pantallas que tenían el mismo problema.",
+    paths: ["/dashboard/pos"],
+    demo: [
+      { icon: "🔢", text: "La cantidad sale a la vista" },
+      { icon: "🛒", text: "Carrito y cobrar en tu pantalla" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

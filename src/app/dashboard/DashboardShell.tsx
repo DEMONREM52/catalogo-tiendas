@@ -1048,9 +1048,11 @@ export default function DashboardShell({
         <div className="mt-2">
           {/* Content */}
           {/* Hasta 1024 px la página no suma su propio margen a los lados al de esta tarjeta
-              (en el celular se ganan ~50 px de ancho; en una tableta, hasta 60). */}
+              (en el celular se ganan ~50 px de ancho; en una tableta, hasta 60).
+              panel-frost: el desenfoque va detrás (::before); con backdrop-blur aquí, las ventanas «fixed»
+              de las páginas quedaban encerradas en esta tarjeta (la cantidad del POS salía al fondo de la página). */}
           <section
-            className="min-w-0 rounded-2xl border p-2.5 sm:p-3 md:p-4 backdrop-blur-xl max-lg:[&>main]:px-0"
+            className="panel-frost min-w-0 rounded-2xl border p-2.5 sm:p-3 md:p-4 max-lg:[&>main]:px-0"
             style={{
               borderColor: "var(--t-card-border)",
               background: "var(--t-card-bg)",

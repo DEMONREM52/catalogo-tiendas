@@ -1228,6 +1228,31 @@ html.dark .viz-root,
 }
 @keyframes skeletonShine { to { transform: translateX(100%); } }
 
+/* Tarjeta grande del panel (DashboardShell): el desenfoque va en una capa ::before y NO en la tarjeta.
+   Con backdrop-filter en la tarjeta, toda ventana «fixed» de las páginas (cantidad y carrito del POS, cobrar…)
+   se acomodaba a la tarjeta y no a la pantalla: salía al fondo de la página y la sombra solo cubría la tarjeta.
+   position + isolation dejan igual lo demás (absolute y z-index ya se medían contra la tarjeta). */
+.panel-frost {
+  position: relative;
+  isolation: isolate;
+}
+.panel-frost::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .panel-frost::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media print {
+  .panel-frost::before { display: none; }
+}
+
 /* =========================================================
    ✨ EFECTO VIDRIO (solo en el panel: html[data-glass-area])
    - Se apaga en «Apariencia → Vidrio», con «reducir transparencia» o al imprimir.
