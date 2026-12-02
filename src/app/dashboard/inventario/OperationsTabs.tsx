@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { LineEditor, ProductPicker, type Line, type LineEditorHandle } from "./LineEditor";
+import { ProductPicker, type Line } from "./LineEditor";
+import { LineEditor, type LineEditorHandle } from "./LineEditorTable";
 import { clearDraft, readDraft, timeAgo, writeDraft } from "./draft";
 import {
   ADJUST_REASONS, Btn, Empty, MOVEMENT_LABELS, Panel, confirmAction, dateTime, errorMessage,

@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { AttachmentPicker, uploadStaged, type Staged } from "./AttachmentsUI";
-import { LineEditor, activateProducts, costChangePct, inactiveAmong, loadLastCosts, pctText, searchProductsRpc, type Line, type LineEditorHandle } from "./LineEditor";
+import { activateProducts, costChangePct, inactiveAmong, loadLastCosts, pctText, searchProductsRpc, type Line } from "./LineEditor";
+import { LineEditor, type LineEditorHandle } from "./LineEditorTable";
 import { clearDraft, loadDraftFiles, readDraft, saveDraftFiles, timeAgo, writeDraft } from "./draft";
 import {
   Btn, Empty, Panel, askReason, confirmAction, errorMessage, inputClass, inputStyle, money, tableWrap, td, th, toast, useRunOnChange,

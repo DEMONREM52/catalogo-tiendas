@@ -1958,6 +1958,16 @@ export const RELEASES: Release[] = [
       { icon: "📅", text: "Hoy, 7 días o 30 días" },
     ],
   },
+  {
+    id: 190, date: "2026-12-02", title: "🧾 Ingreso de factura: los productos se ven mucho mejor",
+    summary: "La lista de productos del ingreso (y del conteo) se acomoda al espacio que tiene: en pantalla ancha va en una fila con encabezado; en pantallas medianas o con el menú abierto, arriba el producto con su total y abajo bodega, cantidad, costo, IVA y % venta, cada uno con su título; en el celular, en tarjeta con los campos de a dos. Ya no se montan las columnas. Los filtros del historial de ingresos tampoco se cortan.",
+    paths: ["/dashboard/inventario"],
+    demo: [
+      { icon: "🧾", text: "Producto y total arriba" },
+      { icon: "✏️", text: "Cantidad, costo, IVA y % abajo" },
+      { icon: "📱", text: "En el celular, de a dos" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

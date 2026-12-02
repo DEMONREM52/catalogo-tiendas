@@ -74,9 +74,10 @@ export function PurchaseHistory({
       subtitle={canBuy ? "Busca por número, factura, proveedor, NIT, producto o quien recibió. Toca ✏️ Editar para corregir un ingreso." : "Busca por número, factura, proveedor, NIT, producto o quien recibió."}
       actions={rows.length ? <Btn variant="ghost" onClick={exportCsv}>⬇️ Exportar</Btn> : undefined}
     >
-      {/* Buscador y filtros */}
-      <div className="mb-3 grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="relative">
+      {/* Buscador y filtros: según el ancho de la tarjeta (con el menú abierto, a 4 columnas los filtros quedaban cortados). */}
+      <div className="@container mb-3">
+      <div className="grid gap-2 @xl:grid-cols-3 @5xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="relative @xl:col-span-3 @5xl:col-span-1">
           <input
             className={inputClass}
             style={inputStyle}
@@ -104,6 +105,7 @@ export function PurchaseHistory({
           <option value="received">Solo recibidas</option>
           <option value="cancelled">Solo anuladas</option>
         </select>
+      </div>
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold" style={{ color: "var(--t-muted)" }}>Fecha factura:</span>
