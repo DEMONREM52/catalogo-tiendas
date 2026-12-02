@@ -1386,23 +1386,69 @@ html[data-glass="on"][data-glass-area="soft"] body {
 }
 
 /* =========================================================
-   📱 TABLAS → TARJETAS EN CELULAR (clase .rt en el <table>)
-   Cada fila es una tarjeta; la primera celda va arriba a todo lo ancho y cada dato lleva el título
-   de su columna encima (lo pone ResponsiveTables en data-label).
+   📱 TABLAS → TARJETAS CUANDO NO CABEN (clase .rt en el <table>)
+   ResponsiveTables mide el espacio de cada tabla y le pone .rt-cards si no le alcanza (tarjeta angosta,
+   tableta, celular). En el celular también sin JS (bloque @media de abajo).
+   Cada fila es una tarjeta: la primera celda va arriba a todo lo ancho, los datos se acomodan en las
+   columnas que quepan con el título de su columna encima (data-label) y los botones (última celda sin
+   título) van abajo en una fila. Solo hijos directos (>) para no desarmar una tabla dentro de otra.
    ========================================================= */
+table.rt.rt-cards { display: block; min-width: 0 !important; width: 100%; }
+table.rt.rt-cards > thead { display: none; }
+table.rt.rt-cards > tbody, table.rt.rt-cards > tfoot { display: block; }
+table.rt.rt-cards > tbody > tr, table.rt.rt-cards > tfoot > tr {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+  gap: 6px 14px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--t-card-border);
+}
+table.rt.rt-cards > tbody > tr:first-child { border-top: 0; }
+table.rt.rt-cards > tbody > tr > td, table.rt.rt-cards > tfoot > tr > td, table.rt.rt-cards > tfoot > tr > th {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  text-align: left !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+table.rt.rt-cards > tbody > tr > td:first-child,
+table.rt.rt-cards > tbody > tr > td[colspan],
+table.rt.rt-cards > tbody > tr > td:last-child:not([data-label]),
+table.rt.rt-cards > tfoot > tr > :first-child,
+table.rt.rt-cards > tfoot > tr > [colspan] { grid-column: 1 / -1; }
+table.rt.rt-cards > tbody > tr > td:first-child { font-size: 13px; }
+table.rt.rt-cards > tbody > tr > td[data-label]:not(:first-child)::before,
+table.rt.rt-cards > tfoot > tr > td[data-label]:not(:first-child)::before {
+  content: attr(data-label);
+  margin-bottom: 1px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--t-muted);
+}
+/* Celdas sin dato ni título (botones sueltos): no ocupan un hueco vacío. */
+table.rt.rt-cards > tbody > tr > td:empty { display: none; }
+
+/* Celular: tarjetas siempre (aunque el JS aún no haya corrido) y los datos de a dos. */
 @media (max-width: 767px) {
   table.rt { display: block; min-width: 0 !important; width: 100%; }
-  table.rt thead { display: none; }
-  table.rt tbody, table.rt tfoot { display: block; }
-  table.rt tr {
+  table.rt > thead { display: none; }
+  table.rt > tbody, table.rt > tfoot { display: block; }
+  table.rt > tbody > tr, table.rt > tfoot > tr,
+  table.rt.rt-cards > tbody > tr, table.rt.rt-cards > tfoot > tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px 12px;
     padding: 10px 12px;
     border-top: 1px solid var(--t-card-border);
   }
-  table.rt tbody tr:first-child { border-top: 0; }
-  table.rt td, table.rt tfoot th {
+  table.rt > tbody > tr:first-child { border-top: 0; }
+  table.rt > tbody > tr > td, table.rt > tfoot > tr > td, table.rt > tfoot > tr > th {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -1411,10 +1457,16 @@ html[data-glass="on"][data-glass-area="soft"] body {
     border: 0 !important;
     text-align: left !important;
     white-space: normal !important;
+    overflow-wrap: anywhere;
   }
-  table.rt td:first-child, table.rt td[colspan], table.rt tfoot th:first-child { grid-column: 1 / -1; }
-  table.rt td:first-child { font-size: 13px; }
-  table.rt td[data-label]:not(:first-child)::before {
+  table.rt > tbody > tr > td:first-child,
+  table.rt > tbody > tr > td[colspan],
+  table.rt > tbody > tr > td:last-child:not([data-label]),
+  table.rt > tfoot > tr > :first-child,
+  table.rt > tfoot > tr > [colspan] { grid-column: 1 / -1; }
+  table.rt > tbody > tr > td:first-child { font-size: 13px; }
+  table.rt > tbody > tr > td[data-label]:not(:first-child)::before,
+  table.rt > tfoot > tr > td[data-label]:not(:first-child)::before {
     content: attr(data-label);
     margin-bottom: 1px;
     font-size: 10px;
@@ -1423,8 +1475,7 @@ html[data-glass="on"][data-glass-area="soft"] body {
     text-transform: uppercase;
     color: var(--t-muted);
   }
-  /* Celdas sin dato ni título (botones sueltos): no ocupan un hueco vacío. */
-  table.rt td:empty { display: none; }
+  table.rt > tbody > tr > td:empty { display: none; }
 }
 
 /* =========================================================

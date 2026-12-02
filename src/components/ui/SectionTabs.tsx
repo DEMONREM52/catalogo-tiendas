@@ -100,7 +100,7 @@ export function SectionTabs<T extends string>({
 
   return (
     <nav role="tablist" aria-label={label} onKeyDown={onKey}
-      className={`-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 ${className}`}>
+      className={`-mx-2 flex snap-x gap-2 overflow-x-auto px-2 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 ${className}`}>
       {shown.map((t) => {
         const on = t.key === value;
         const c = colorOf(t);

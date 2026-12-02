@@ -1047,8 +1047,10 @@ export default function DashboardShell({
         {/* Layout */}
         <div className="mt-2">
           {/* Content */}
+          {/* Hasta 1024 px la página no suma su propio margen a los lados al de esta tarjeta
+              (en el celular se ganan ~50 px de ancho; en una tableta, hasta 60). */}
           <section
-            className="min-w-0 rounded-2xl border p-2.5 sm:p-3 md:p-4 backdrop-blur-xl"
+            className="min-w-0 rounded-2xl border p-2.5 sm:p-3 md:p-4 backdrop-blur-xl max-lg:[&>main]:px-0"
             style={{
               borderColor: "var(--t-card-border)",
               background: "var(--t-card-bg)",

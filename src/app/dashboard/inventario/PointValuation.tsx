@@ -321,7 +321,7 @@ export function PointValuationModal({ storeId, pointId, pointName, onClose }: { 
         <section>
           <p className="mb-2 text-xs" style={{ color: "var(--t-muted)" }}>Lo mismo con cada lista de precios: cuánto vendería y cuánto ganaría el punto. Toca una fila para usar esa lista.</p>
           <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--t-card-border)" }}>
-            <table className="w-full min-w-[640px] text-xs">
+            <table className="rt w-full min-w-[640px] text-xs">
               <thead style={{ color: "var(--t-muted)" }}><tr><th className="px-3 py-2 text-left">Lista</th><th className="px-3 py-2 text-right">Total venta</th><th className="px-3 py-2 text-right">Gana el punto</th><th className="px-3 py-2 text-right">Margen</th>{costs ? <th className="px-3 py-2 text-right">Gana la cadena</th> : null}<th className="px-3 py-2 text-right">Con pérdida</th><th className="px-3 py-2 text-right">Pérdidas</th></tr></thead>
               <tbody>
                 {compare.map((c) => c ? (
@@ -527,7 +527,7 @@ function RevaluePanel({ storeId, pointId, onApplied }: { storeId: string; pointI
           <div className="space-y-2">
             <p>Se ajustarían <b>{preview.lines}</b> producto(s): {net < 0 ? <>nota crédito por <b style={{ color: "#10b981" }}>{money(-net)}</b> (le baja la deuda)</> : <>cargo por <b style={{ color: "#ef4444" }}>{money(net)}</b> (le sube la deuda)</>}.</p>
             <div className="max-h-56 overflow-auto rounded-xl border" style={{ borderColor: "var(--t-card-border)" }}>
-              <table className="w-full text-[11px]">
+              <table className="rt w-full text-[11px]">
                 <thead style={{ color: "var(--t-muted)" }}><tr><th className="px-2 py-1 text-left">Producto</th><th className="px-2 py-1 text-right">Und.</th><th className="px-2 py-1 text-right">Bodega antes → ahora</th><th className="px-2 py-1 text-right">Diferencia</th></tr></thead>
                 <tbody>{preview.rows.map((r, i) => (
                   <tr key={i} className="border-t" style={{ borderColor: "var(--t-card-border)" }}>
@@ -545,7 +545,7 @@ function RevaluePanel({ storeId, pointId, onApplied }: { storeId: string; pointI
       {showHist && hist ? (
         hist.length ? (
           <div className="max-h-56 overflow-auto rounded-xl border" style={{ borderColor: "var(--t-card-border)" }}>
-            <table className="w-full text-[11px]">
+            <table className="rt w-full text-[11px]">
               <thead style={{ color: "var(--t-muted)" }}><tr><th className="px-2 py-1 text-left">Fecha</th><th className="px-2 py-1 text-left">Producto</th><th className="px-2 py-1 text-right">Und.</th><th className="px-2 py-1 text-right">Antes → ahora</th><th className="px-2 py-1 text-right">Diferencia</th><th className="px-2 py-1 text-left">Nota</th></tr></thead>
               <tbody>{hist.map((h, i) => (
                 <tr key={i} className="border-t" style={{ borderColor: "var(--t-card-border)" }}>
@@ -639,7 +639,7 @@ function OpeningFromPurchase({ storeId, pointId, onApplied }: { storeId: string;
           <p>De ese ingreso siguen en el punto <b>{pv.products}</b> producto(s). Se cobrarían <b style={{ color: "var(--t-accent)" }}>{money(pv.total)}</b> (a costo serían {money(pv.cost)}). Se suma lo que entró sin cobro (el ingreso y los traslados que llegaron antes de activar el crédito); se asume que lo primero que se vendió fue lo más viejo, y solo se descuenta lo que llegó después en traslados que sí se cobraron.</p>
           {pv.replaces ? <p className="rounded-xl border border-sky-500/40 bg-sky-500/10 p-2">♻️ Este ingreso ya se cobró en el documento #{pv.replaces.number} por {money(pv.replaces.amount)}. Al recalcular, ese cobro se anula y queda este nuevo: la deuda cambia en <b>{money(n(pv.total) - n(pv.replaces.amount))}</b>.</p> : null}
           <div className="max-h-60 overflow-auto rounded-xl border" style={{ borderColor: "var(--t-card-border)" }}>
-            <table className="w-full text-[11px]">
+            <table className="rt w-full min-w-[620px] text-[11px]">
               <thead style={{ color: "var(--t-muted)" }}><tr><th className="px-2 py-1 text-left">Producto</th><th className="px-2 py-1 text-right">Ingresó</th><th className="px-2 py-1 text-right">Traslados sin cobro</th><th className="px-2 py-1 text-right">Hoy</th><th className="px-2 py-1 text-right">Cobrado después</th><th className="px-2 py-1 text-right">Se cobran</th><th className="px-2 py-1 text-right">Precio</th><th className="px-2 py-1 text-right">Total</th></tr></thead>
               <tbody>{pv.rows.map((r) => (
                 <tr key={r.product_id} className="border-t" style={{ borderColor: "var(--t-card-border)", opacity: n(r.qty) > 0 ? 1 : 0.5 }}>

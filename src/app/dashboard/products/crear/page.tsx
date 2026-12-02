@@ -219,14 +219,14 @@ export default function CreateProductPage() {
 
   if (loading) {
     return (
-      <main className="space-y-3 px-3 py-3 sm:p-6" style={{ color: "var(--t-text)" }}>
+      <main className="space-y-3 py-1 sm:px-1 sm:py-2" style={{ color: "var(--t-text)" }}>
         <Skeleton className="h-24 w-full rounded-[22px]" />
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[230px_1fr_300px]" role="status" aria-label="Cargando…">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[210px_minmax(0,1fr)] xl:grid-cols-[230px_minmax(0,1fr)_280px]" role="status" aria-label="Cargando…">
           <div className="hidden space-y-2 lg:block">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12 w-full rounded-2xl" />)}</div>
           <div className="space-y-3 rounded-2xl border p-4" style={{ borderColor: "var(--t-card-border)" }}>
             <Skeleton className="h-12 w-1/2" /><Skeleton className="h-11 w-full" /><Skeleton className="h-40 w-full" />
           </div>
-          <Skeleton className="hidden aspect-[3/4] w-full rounded-[22px] lg:block" />
+          <Skeleton className="hidden aspect-[3/4] w-full rounded-[22px] xl:block" />
         </div>
       </main>
     );

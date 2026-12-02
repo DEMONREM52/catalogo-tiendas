@@ -212,7 +212,7 @@ export function RangeReportSheet({ storeId, points, onClose }: { storeId: string
 function Table({ head, rows, negativeCol = -1 }: { head: string[]; rows: string[][]; negativeCol?: number }) {
   return (
     <div className="max-h-[50vh] overflow-auto rounded-xl border" style={{ borderColor: "var(--t-card-border)" }}>
-      <table className="w-full min-w-[560px] text-xs">
+      <table className="rt w-full min-w-[560px] text-xs">
         <thead style={{ color: "var(--t-muted)" }}><tr>{head.map((h, i) => <th key={h} className={`px-3 py-2 ${i ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r, k) => (

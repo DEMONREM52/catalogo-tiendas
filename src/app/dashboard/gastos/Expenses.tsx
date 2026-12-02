@@ -339,7 +339,7 @@ function ExpenseDetail({ id, cat, onClose, onEdit, onChanged }: { id: string; ca
       ) : null}>
       {e ? (
         <>
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2 text-center">
             {[["Valor", e.amount], ["Pagado", e.paid], ["Pendiente", pending]].map(([l, v]) => (
               <div key={l as string} className="rounded-xl border p-2" style={cardStyle}><p className="text-[11px] font-bold uppercase" style={{ color: "var(--t-muted)" }}>{l as string}</p><p className="font-black tabular-nums">{cop(v as number)}</p></div>
             ))}

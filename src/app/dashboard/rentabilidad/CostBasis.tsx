@@ -125,7 +125,7 @@ function RecostSheet({ storeId, point, open, onClose, onDone }: { storeId: strin
       <Field label="Corregir las ventas desde" hint="A cada venta se le pone el último costo que tenía el producto ese día."><DateField value={from} onChange={(v) => { setFrom(v); setPv(null); }} /></Field>
       {pv ? (
         <div className="space-y-2">
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2 text-center">
             {[["Líneas a corregir", String(pv.lines)], ["La ganancia cambia", cop(pv.profit_change)], ["En liquidaciones aprobadas (no se tocan)", String(pv.skipped_approved)]].map(([l, v]) => (
               <div key={l} className="rounded-xl border p-2" style={{ borderColor: "var(--t-card-border)" }}>
                 <p className="text-[10px] font-bold uppercase" style={{ color: "var(--t-muted)" }}>{l}</p>
@@ -135,7 +135,7 @@ function RecostSheet({ storeId, point, open, onClose, onDone }: { storeId: strin
           </div>
           {pv.rows.length ? (
             <div className="max-h-80 overflow-auto rounded-xl border" style={{ borderColor: "var(--t-card-border)" }}>
-              <table className="w-full text-xs">
+              <table className="rt w-full min-w-[520px] text-xs">
                 <thead><tr style={{ color: "var(--t-muted)" }}><th className="p-2 text-left">Producto</th><th className="p-2 text-right">Venta</th><th className="p-2 text-right">Costo antes → ahora</th><th className="p-2 text-right">Ganancia antes → ahora</th></tr></thead>
                 <tbody>
                   {pv.rows.map((r, i) => (

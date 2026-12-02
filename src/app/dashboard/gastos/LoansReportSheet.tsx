@@ -99,7 +99,7 @@ export function LoansReportSheet({ storeId, onClose }: { storeId: string; onClos
                 ))}
               </div>
               <p className="text-xs" style={{ color: "var(--t-muted)" }}>Se toma la nómina de cada empleado (semana, quincena o mes, según cada cuánto le pagan) que incluye ese día. Se paga el último día del periodo.</p>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2">
                 <Box label="👥 Empleados" value={String(groups.length)} />
                 <Box label="➖ Por descontar" value={cop(due)} hint="lo que falta restar en esa nómina" />
                 <Box label="✅ Ya descontado" value={cop(done)} hint="en nóminas ya aprobadas" />

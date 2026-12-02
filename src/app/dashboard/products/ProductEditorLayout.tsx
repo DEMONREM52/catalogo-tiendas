@@ -59,7 +59,7 @@ export function ProductEditorLayout({
 
   const saveLabel = mode === "create" ? (saving ? "Creando…" : "Crear producto") : saving ? "Guardando…" : "Guardar";
   return (
-    <main className="space-y-3 px-3 py-3 sm:p-6" style={{ color: "var(--t-text)" }}>
+    <main className="space-y-3 py-1 sm:px-1 sm:py-2" style={{ color: "var(--t-text)" }}>
       {/* ------------------------------------------------ barra superior */}
       <motion.header initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
         className="relative z-30 rounded-[22px] border p-3 shadow-lg backdrop-blur-xl sm:p-4 lg:sticky lg:top-2"
@@ -139,7 +139,8 @@ export function ProductEditorLayout({
           items={sections.map((s) => ({ key: s.key, label: s.label, icon: s.done ? "✓" : s.icon, color: s.done ? "#10b981" : s.color }))} />
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[230px_minmax(0,1fr)_300px]">
+      {/* Tres columnas solo con espacio de sobra: entre 1024 y 1280 px la vista previa se esconde y el formulario no queda en 400 px. */}
+      <div className="grid gap-3 lg:grid-cols-[210px_minmax(0,1fr)] xl:grid-cols-[230px_minmax(0,1fr)_280px]">
         {/* Menú lateral (computador) */}
         <nav className="hidden lg:block" aria-label="Secciones del producto">
           <ul className="sticky top-36 space-y-1">
@@ -212,7 +213,7 @@ export function ProductEditorLayout({
         </section>
 
         {/* Vista previa */}
-        <aside className="hidden lg:block">
+        <aside className="hidden xl:block">
           <div className="sticky top-36 space-y-2">
             <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--t-muted)" }}>👀 Así se ve en el catálogo</p>
             {preview}

@@ -326,7 +326,7 @@ function CloseDialog({ p, tolerance, onClose, onSaved }: { p: PointCash; toleran
           <div className="space-y-1.5"><p className="text-xs font-bold">Monedas</p>{COINS.map((d) => row(d, "c"))}</div>
         </div>
       ) : <Field label="Total contado"><MoneyField big value={direct} onChange={setDirect} /></Field>}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2">
         {[["Debe haber", money(expected), "var(--t-text)"], ["Contaste", money(counted), "var(--t-text)"], [diff === 0 ? "Cuadra" : diff < 0 ? "Faltante" : "Sobrante", money(Math.abs(diff)), diffColor(diff)]].map(([l, v, c]) => (
           <div key={l} className="rounded-xl border px-3 py-2" style={{ borderColor: "var(--t-card-border)" }}>
             <p className="text-[11px] font-semibold uppercase" style={{ color: "var(--t-muted)" }}>{l}</p>

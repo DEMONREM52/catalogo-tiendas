@@ -135,7 +135,8 @@ export function PurchaseHistory({
         <Empty text={loading ? "Buscando…" : active ? "Ningún ingreso coincide con la búsqueda." : "Registra la factura de tu proveedor arriba: suma las unidades al inventario, actualiza el costo y, si es a crédito, crea la cuenta por pagar."} icon={!loading && !active ? "🛒" : undefined} title={!loading && !active ? "Aún no hay facturas de compra" : undefined} />
       ) : (
         <div className={tableWrap} style={{ borderColor: "var(--t-card-border)" }}>
-          <table className="rt w-full min-w-[820px]">
+          {/* Con menos de 1.150 px de espacio se ve como tarjetas (los 7 botones no caben en una columna). */}
+          <table className="rt w-full min-w-[1150px]">
             <thead style={{ color: "var(--t-muted)" }}>
               <tr><th className={th}>N.º</th><th className={th}>Fecha</th><th className={th}>Proveedor</th><th className={th}>Revisó / Recibió</th><th className={th}>Pago</th><th className={th}>Total</th><th className={th}>Estado</th><th className={th} /></tr>
             </thead>
@@ -155,14 +156,14 @@ export function PurchaseHistory({
                         {r.invoice_ref ? <span className="block text-xs font-normal" style={{ color: "var(--t-muted)" }}>Fact. {r.invoice_ref}</span> : null}
                         {edited[r.id] ? <span className="mt-0.5 block text-[11px] font-normal" style={{ color: "var(--t-accent)" }} title={dateTime(edited[r.id].at)}>✏️ Editado{edited[r.id].count > 1 ? ` ${edited[r.id].count} veces` : ""}</span> : null}
                       </td>
-                      <td className={td}>{ddmmyyyy(r.invoice_date ?? r.created_at.slice(0, 10))}</td>
+                      <td className={`${td} whitespace-nowrap`}>{ddmmyyyy(r.invoice_date ?? r.created_at.slice(0, 10))}</td>
                       <td className={td}>{supplierNames.get(r.supplier_id) ?? "—"}</td>
                       <td className={td}>{r.checked_by_name ?? "—"} / {r.received_by_name ?? r.created_by_name ?? "—"}</td>
                       <td className={td}>
                         {r.payment_type === "credit" ? `Crédito${r.due_date ? ` · vence ${ddmmyyyy(r.due_date)}` : ""}` : "Contado"}
                         {overdue ? <span className="mt-0.5 block text-[11px] font-semibold" style={{ color: "#f59e0b" }}>⚠️ Ya venció</span> : null}
                       </td>
-                      <td className={td} style={{ fontWeight: 600 }}>{money(r.total)}</td>
+                      <td className={`${td} whitespace-nowrap`} style={{ fontWeight: 600 }}>{money(r.total)}</td>
                       <td className={td}><StatusPill status={r.status} /></td>
                       <td className={td}>
                         <div className="flex flex-wrap gap-1">

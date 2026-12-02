@@ -167,7 +167,7 @@ export function AutoCodesSheet({ storeId, onClose, onChanged }: { storeId: strin
               </div>
               {preview.samples?.length ? (
                 <div className="overflow-auto rounded-2xl border" style={{ borderColor: "var(--t-card-border)" }}>
-                  <table className="w-full text-xs">
+                  <table className="rt w-full text-xs">
                     <thead><tr className="text-left" style={{ color: "var(--t-muted)" }}><th className="p-2">Producto</th><th className="p-2">Antes</th><th className="p-2">Ahora</th><th className="p-2">El de antes</th></tr></thead>
                     <tbody>
                       {preview.samples.map((s) => (

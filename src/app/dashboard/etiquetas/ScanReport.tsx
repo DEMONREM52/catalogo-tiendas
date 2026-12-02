@@ -77,7 +77,7 @@ export default function ScanReport({ storeId }: { storeId: string }) {
             </p>
           ) : (
             <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--t-card-border)" }}>
-              <table className="w-full text-sm">
+              <table className="rt w-full text-sm">
                 <thead>
                   <tr className="text-left text-[11px] uppercase" style={{ color: "var(--t-muted)" }}>
                     <th className="px-3 py-2">Producto</th><th className="px-3 py-2">Punto</th><th className="px-3 py-2 text-right">Escaneos</th><th className="px-3 py-2">Último</th>

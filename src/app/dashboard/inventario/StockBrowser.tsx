@@ -328,7 +328,7 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
             })}
           </ul>
           <div className={`${tableWrap} hidden md:block`} style={{ borderColor: "var(--t-card-border)", opacity: loading ? 0.6 : 1 }}>
-            <table className="w-full min-w-[680px]">
+            <table className="rt w-full min-w-[680px]">
               <thead style={{ color: "var(--t-muted)" }}>
                 <tr>
                   <th className={th}>Producto</th>

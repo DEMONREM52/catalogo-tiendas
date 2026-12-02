@@ -429,7 +429,7 @@ export function StatementDrawer({
                     <p className="mt-2 text-xs" style={{ color: "var(--t-muted)" }}>Plazo: {data.state.days} días</p>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2">
                     {[
                       ["Facturado a crédito", data.totals.billed, "var(--t-text)"],
                       ["Abonado", data.totals.paid, "#22c55e"],

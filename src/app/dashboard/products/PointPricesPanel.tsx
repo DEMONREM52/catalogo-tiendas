@@ -91,7 +91,7 @@ export function PointPricesPanel({ storeId, productId, basePrices, active, dirty
         ) : rows ? (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-sm">
+              <table className="rt w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="text-left text-[11px] uppercase" style={{ color: "var(--t-muted)" }}>
                     <th className="py-1.5 pr-2 font-bold">Punto</th>

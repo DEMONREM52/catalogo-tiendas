@@ -37,7 +37,7 @@ export function AuditEventCard({ e, showStore }: { e: AuditEvent; showStore?: bo
 
       {rows.length && update ? (
         <div className="mt-2.5 overflow-x-auto rounded-xl border" style={{ borderColor: "var(--t-card-border)" }}>
-          <table className="w-full text-xs">
+          <table className="rt w-full text-xs">
             <thead><tr style={{ color: "var(--t-muted)" }}><th className="px-2.5 py-1.5 text-left font-bold">Campo</th><th className="px-2.5 py-1.5 text-left font-bold">Antes</th><th className="px-2.5 py-1.5 text-left font-bold">Después</th></tr></thead>
             <tbody>
               {rows.slice(0, open ? 60 : 6).map((r) => (
