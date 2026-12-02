@@ -236,7 +236,7 @@ export default function BoldPanel({ storeId, isOwner }: { storeId: string | null
               </div>
 
               {a.month.tries ? (
-                <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2 text-center">
                   {[["Cobrado (30 días)", money(a.month.total)], ["Pagos aprobados", String(a.month.approved)], ["Intentos", String(a.month.tries)]].map(([l, v]) => (
                     <div key={l} className="rounded-xl border p-2" style={box}><p className="text-base font-black">{v}</p><p className="text-[11px]" style={{ color: "var(--t-muted)" }}>{l}</p></div>
                   ))}

@@ -1968,6 +1968,16 @@ export const RELEASES: Release[] = [
       { icon: "📱", text: "En el celular, de a dos" },
     ],
   },
+  {
+    id: 191, date: "2026-12-02", title: "📐 Todo el panel se acomoda mejor al tamaño de tu pantalla",
+    summary: "Las tablas ya no se aprietan: si en el espacio que tienen no caben (tableta, ventana angosta, celular), cada fila se vuelve una tarjeta con los datos en las columnas que quepan y los botones en una fila abajo; con espacio de sobra siguen siendo tabla. El historial de ingresos ya no hace filas gigantes. En el celular y la tableta se aprovecha mejor el ancho, el editor de productos no aprieta el formulario entre el menú y la vista previa, y los totales de caja, gastos y estados de cuenta no se salen de su cuadro.",
+    paths: ["/dashboard/inventario", "/dashboard/products", "/dashboard/caja", "/dashboard/clientes", "/dashboard/gastos", "/dashboard/rentabilidad"],
+    demo: [
+      { icon: "🧾", text: "Tablas que no caben → tarjetas" },
+      { icon: "🔘", text: "Botones en una fila abajo" },
+      { icon: "📱", text: "Más ancho útil en celular y tableta" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
