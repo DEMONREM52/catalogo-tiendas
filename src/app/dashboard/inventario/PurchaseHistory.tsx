@@ -135,21 +135,24 @@ export function PurchaseHistory({
         <Empty text={loading ? "Buscando…" : active ? "Ningún ingreso coincide con la búsqueda." : "Registra la factura de tu proveedor arriba: suma las unidades al inventario, actualiza el costo y, si es a crédito, crea la cuenta por pagar."} icon={!loading && !active ? "🛒" : undefined} title={!loading && !active ? "Aún no hay facturas de compra" : undefined} />
       ) : (
         <div className={tableWrap} style={{ borderColor: "var(--t-card-border)" }}>
-          {/* Con menos de 1.150 px de espacio se ve como tarjetas (los 7 botones no caben en una columna). */}
-          <table className="rt w-full min-w-[1150px]">
+          {/* Los botones van en su propia fila debajo de cada ingreso (en una columna a la derecha se apilaban,
+              hacían filas gigantes y «Editar» se perdía). Así la tabla cabe desde ~720 px; con menos, tarjetas. */}
+          <table className="rt w-full min-w-180">
             <thead style={{ color: "var(--t-muted)" }}>
-              <tr><th className={th}>N.º</th><th className={th}>Fecha</th><th className={th}>Proveedor</th><th className={th}>Revisó / Recibió</th><th className={th}>Pago</th><th className={th}>Total</th><th className={th}>Estado</th><th className={th} /></tr>
+              <tr><th className={th}>N.º</th><th className={th}>Fecha</th><th className={th}>Proveedor</th><th className={th}>Revisó / Recibió</th><th className={th}>Pago</th><th className={th}>Total</th><th className={th}>Estado</th></tr>
             </thead>
             <tbody>
               {rows.map((r) => {
                 const hit = matches[r.id];
                 const items = open[r.id];
                 const overdue = r.payment_type === "credit" && r.status === "received" && r.due_date && r.due_date < todayIso();
+                const rowBg = editingId === r.id ? "color-mix(in oklab, var(--t-accent) 10%, transparent)" : undefined;
+                const rowOpacity = r.status === "cancelled" ? 0.65 : 1;
                 return (
                   <Fragment key={r.id}>
                     <tr
                       className="border-t transition-colors"
-                      style={{ borderColor: "var(--t-card-border)", background: editingId === r.id ? "color-mix(in oklab, var(--t-accent) 10%, transparent)" : undefined, opacity: r.status === "cancelled" ? 0.65 : 1 }}
+                      style={{ borderColor: "var(--t-card-border)", background: rowBg, opacity: rowOpacity }}
                     >
                       <td className={td} style={{ fontWeight: 600 }}>
                         #{r.number}
@@ -165,7 +168,10 @@ export function PurchaseHistory({
                       </td>
                       <td className={`${td} whitespace-nowrap`} style={{ fontWeight: 600 }}>{money(r.total)}</td>
                       <td className={td}><StatusPill status={r.status} /></td>
-                      <td className={td}>
+                    </tr>
+                    {/* Sin borde ni margen arriba (también como tarjeta): se ve como parte del mismo ingreso. */}
+                    <tr style={{ background: rowBg, opacity: rowOpacity, borderTop: 0, paddingTop: 0 }}>
+                      <td colSpan={7} className="px-3 pb-3 pt-0">
                         <div className="flex flex-wrap gap-1">
                           <Btn variant="ghost" onClick={() => void toggle(r.id)}>{items ? "▲ Ocultar" : "📦 Productos"}</Btn>
                           {canBuy && r.status === "received" ? (
@@ -182,8 +188,8 @@ export function PurchaseHistory({
                       </td>
                     </tr>
                     {hit && !items ? (
-                      <tr style={{ borderColor: "var(--t-card-border)" }}>
-                        <td colSpan={8} className="px-3 pb-2.5 pt-0 text-xs" style={{ color: "var(--t-muted)" }}>
+                      <tr style={{ borderColor: "var(--t-card-border)", borderTop: 0, paddingTop: 0 }}>
+                        <td colSpan={7} className="px-3 pb-2.5 pt-0 text-xs" style={{ color: "var(--t-muted)" }}>
                           🔎 Trae:{" "}
                           {hit.slice(0, 4).map((m, i) => (
                             <span key={i} className="mr-2 inline-block rounded-full border px-2 py-0.5" style={{ borderColor: "var(--t-card-border)", color: "var(--t-text)" }}>
@@ -195,8 +201,8 @@ export function PurchaseHistory({
                       </tr>
                     ) : null}
                     {items ? (
-                      <tr>
-                        <td colSpan={8} className="px-3 pb-3 pt-0">
+                      <tr style={{ borderTop: 0, paddingTop: 0 }}>
+                        <td colSpan={7} className="px-3 pb-3 pt-0">
                           {items === "loading" ? <SkeletonList rows={3} label="Cargando productos…" /> : items.length === 0 ? (
                             <p className="text-xs" style={{ color: "var(--t-muted)" }}>Sin productos.</p>
                           ) : (

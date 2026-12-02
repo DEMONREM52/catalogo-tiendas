@@ -1987,6 +1987,15 @@ export const RELEASES: Release[] = [
       { icon: "🛒", text: "Carrito y cobrar en tu pantalla" },
     ],
   },
+  {
+    id: 193, date: "2026-12-02", title: "📥 Historial de ingresos: los botones debajo de cada ingreso",
+    summary: "«✏️ Editar», «📦 Productos», «🧾 Comprobante» y los demás botones ya no van en una columna a la derecha (se apilaban, hacían filas gigantes y Editar se perdía): ahora van en una fila debajo de cada ingreso. La tabla cabe desde ~720 px de ancho; con menos, cada ingreso se ve como tarjeta.",
+    paths: ["/dashboard/inventario"],
+    demo: [
+      { icon: "✏️", text: "Editar siempre a la vista" },
+      { icon: "📏", text: "Filas bajitas, sin correr a la derecha" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
