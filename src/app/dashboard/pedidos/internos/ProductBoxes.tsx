@@ -7,7 +7,7 @@ import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Thumb } from "../../inventario/LineEditor";
 import { ProductName } from "@/components/ProductName";
-import { boxColor, boxTitle, boxUnits, clampSelection, distribution, distributionText, type SrBox } from "./boxes";
+import { boxColor, boxTitle, boxUnits, checkedToBox, clampSelection, distribution, distributionText, type SrBox } from "./boxes";
 import { boxPrintUrl } from "./box-print";
 import { EditSheet, IconBtn, MoveSheet, PrintSheet, SaveSheet, SheetFrame, SmallBtn, errText, newKey, type useRequestBoxes } from "./BoxesBoard";
 import { ScanToBox } from "./ScanToBox";
@@ -24,6 +24,7 @@ import type { SrDetail, SrItem } from "./types";
 const swal = { background: "var(--t-bg-base)", color: "var(--t-text)", confirmButtonColor: "#8b5cf6" };
 export const BOX_ORANGE = "#ea580c";
 
+type BoxExtra = { name: string; color: string | null; notes: string; fragile: boolean };
 type Sheet =
   | { kind: "box"; id: string }
   | { kind: "save" }
@@ -31,13 +32,24 @@ type Sheet =
   | { kind: "move"; id: string; itemId: string }
   | { kind: "print"; boxIds: string[] };
 
-export function useProductBoxes(request: SrDetail["request"] | null, items: SrItem[], boxes: ReturnType<typeof useRequestBoxes>) {
+/** Sin 20261361 las cajas funcionan, pero no se borra una caja con productos ni se chulea al guardar. */
+const MISSING_FAST = "Para borrar una caja con sus productos, ejecuta en Supabase la migración 20261361_cajas_rapidas.sql.";
+
+/**
+ * packChecked: productos chuleados en «empaque». Al tocar la cajita, los que aún tienen algo sin caja se guardan de una
+ * vez (pedido del usuario 05/12/2026: «no quiero tener que chulear dos veces»). onChanged: recargar los chulos, porque
+ * guardar en caja chulea solo lo que queda completo y sacarlo le quita el chulo (20261361).
+ */
+export function useProductBoxes(request: SrDetail["request"] | null, items: SrItem[], boxes: ReturnType<typeof useRequestBoxes>,
+  opts: { packChecked?: string[]; onChanged?: () => void } = {}) {
   const list = useMemo(() => boxes.data?.boxes ?? [], [boxes.data]);
   const canEdit = Boolean(boxes.data?.can_edit);
   const canReceive = Boolean(boxes.data?.can_receive);
   const dist = useMemo(() => distribution(items.map((i) => ({ id: i.id, toSend: i.qty_approved ?? i.qty_requested })), list), [items, list]);
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const [picking, setPickingState] = useState(false);
+  // Caja a la que se agregan los productos que se tocan («➕ Agregar productos» dentro de una caja). null = caja nueva.
+  const [pickTarget, setPickTarget] = useState<string | null>(null);
   const [sel, setSel] = useState<Record<string, number>>({});
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,15 +59,25 @@ export function useProductBoxes(request: SrDetail["request"] | null, items: SrIt
   const selCount = Object.keys(selection).length;
   const selUnits = Object.values(selection).reduce((s, q) => s + q, 0);
   const pending = items.filter((i) => free(i.id) > 0);
+  const { packChecked, onChanged } = opts;
+  // Chuleados que todavía tienen algo sin caja: la cajita los guarda de una vez.
+  const checkedReady = useMemo(() => (canEdit ? checkedToBox(packChecked ?? [], dist.unboxed) : {}), [canEdit, packChecked, dist.unboxed]);
+  const checkedReadyCount = Object.keys(checkedReady).length;
+  const target = pickTarget ? list.find((b) => b.id === pickTarget && b.status === "open") ?? null : null;
 
-  async function call(fn: string, args: Record<string, unknown>, okText?: string) {
+  async function call(fn: string, args: Record<string, unknown>, okText?: string, missing?: string) {
     // Botones bloqueados mientras guarda; si igual llega un doble toque, la llave evita repetirlo en la base.
     if (busy) return null;
     setBusy(true);
     try {
       const { data: res, error: e } = await supabaseBrowser().rpc(fn, args);
-      if (e) { void Swal.fire({ ...swal, icon: "error", title: "No se pudo", text: errText(e) }); return null; }
+      if (e) {
+        const text = missing && /Could not find the function|schema cache|does not exist/i.test(e.message ?? "") ? missing : errText(e);
+        void Swal.fire({ ...swal, icon: "error", title: "No se pudo", text });
+        return null;
+      }
       await boxes.reload();
+      onChanged?.();
       if (okText) void Swal.fire({ ...swal, toast: true, position: "top", timer: 1800, showConfirmButton: false, icon: "success", title: okText });
       return (res ?? {}) as Record<string, unknown>;
     } finally {
@@ -63,23 +85,89 @@ export function useProductBoxes(request: SrDetail["request"] | null, items: SrIt
     }
   }
 
-  const setPicking = (on: boolean) => { setPickingState(on); if (!on) setSel({}); };
+  const setPicking = (on: boolean) => { setPickingState(on); if (!on) { setSel({}); setPickTarget(null); } };
 
-  async function saveTo(boxId: string | null, extra?: { name: string; color: string | null; notes: string; fragile: boolean }) {
+  /**
+   * La cajita (botón naranja o «Crear caja»). Con productos chuleados sin caja: se crea YA una caja nueva con ellos (todo
+   * lo que les queda) y salen de la lista, sin ventana en medio (pedido del usuario 07/12/2026). Sin chuleados: se eligen
+   * tocándolos en la lista. Cada toque es una caja nueva; para meter más a una caja, se toca la caja.
+   */
+  function start() {
+    if (!canEdit || busy) return;
+    setPickTarget(null);
+    if (checkedReadyCount) {
+      void saveItems(null, checkedReady);
+    } else {
+      setSel({});
+      setPickingState(true);
+    }
+  }
+  /** Dentro de una caja: meter ahí los chuleados que aún tienen algo sin caja. */
+  function putChecked(boxId: string) {
+    if (checkedReadyCount) void saveItems(boxId, checkedReady);
+  }
+  /** «➕ Agregar productos» dentro de una caja: se tocan en la lista y van a esa caja. */
+  function addTo(boxId: string) {
+    setSheet(null);
+    setSel({});
+    setPickTarget(boxId);
+    setPickingState(true);
+  }
+  /** Desde «Guardar en caja»: volver a la lista para elegir más (sin perder lo elegido). */
+  function pickMore() {
+    setSheet(null);
+    setPickingState(true);
+  }
+  /** Cerrar una hoja. Si no se estaba eligiendo en la lista, lo preparado para guardar se suelta. */
+  function closeSheet() {
+    setSheet(null);
+    if (!picking) setSel({});
+  }
+
+  /** Lo elegido en la lista (o en la hoja «Guardar en caja»). */
+  const saveTo = (boxId: string | null, extra?: BoxExtra) => saveItems(boxId, selection, extra);
+
+  async function saveItems(boxId: string | null, items: Record<string, number>, extra?: BoxExtra) {
     if (!request) return;
-    const payload = Object.entries(selection).map(([item_id, qty]) => ({ item_id, qty }));
+    const payload = Object.entries(items).map(([item_id, qty]) => ({ item_id, qty }));
     if (!payload.length) return;
     const units = payload.reduce((s, x) => s + x.qty, 0);
+    // Los que ya estaban chuleados: si se deshace, vuelven a quedar chuleados (sacar de la caja les quita el chulo).
+    const wasChecked = new Set(packChecked ?? []);
+    const recheck = payload.map((x) => x.item_id).filter((id) => wasChecked.has(id));
     const res = await call("erp_sr_box_put", { p_request: request.id, p_box: boxId, p_items: payload, p_new: boxId ? null : extra ?? {}, p_key: newKey() });
     if (!res) return;
     setPicking(false);
     setSheet(null);
+    navigator.vibrate?.(18);
+    // Aviso que no estorba: se sigue empacando. Desde ahí se imprime el adhesivo o se deshace (si se tocó sin querer).
     const n = Number(res.number ?? 0);
-    const r = await Swal.fire({
-      ...swal, icon: "success", title: boxId ? `📦 Agregado a la Caja ${n}` : `📦 Caja ${n} creada`, text: `${payload.length} ref. · ${units} und. ¿La imprimes?`,
-      showDenyButton: true, showCancelButton: true, confirmButtonText: "🏷️ Adhesivo", denyButtonText: "🖨️ Carta", cancelButtonText: "Después", denyButtonColor: "#475569",
+    const newBox = boxId ? null : String(res.box_id ?? "");
+    void Swal.fire({
+      ...swal, toast: true, position: "top", icon: "success", timer: 8000, timerProgressBar: true,
+      title: boxId ? `📦 A la Caja ${n}: ${payload.length} ref. · ${units} und.` : `📦 Caja ${n}: ${payload.length} ref. · ${units} und.`,
+      text: "Salieron de la lista: están en la caja.",
+      showConfirmButton: true, confirmButtonText: "🏷️ Adhesivo", confirmButtonColor: BOX_ORANGE,
+      showDenyButton: true, denyButtonText: "↩️ Deshacer", denyButtonColor: "#475569",
+    }).then((r) => {
+      if (n && r.isConfirmed) printBox(n, "guia");
+      if (r.isDenied) void undoSave(boxId, newBox, payload, recheck);
     });
-    if (n && (r.isConfirmed || r.isDenied)) printBox(n, r.isConfirmed ? "guia" : "carta");
+  }
+
+  /** «Deshacer»: la caja nueva se borra (o lo agregado sale de la caja) y lo que estaba chuleado vuelve a quedar chuleado. */
+  async function undoSave(boxId: string | null, newBox: string | null, payload: Array<{ item_id: string; qty: number }>, recheck: string[]) {
+    if (!request) return;
+    const ok = boxId
+      ? await call("erp_sr_box_take", { p_box: boxId, p_items: payload, p_key: newKey() })
+      : newBox ? await call("erp_sr_box_delete", { p_box: newBox, p_empty: true }, undefined, MISSING_FAST) : null;
+    if (!ok) return;
+    if (recheck.length) {
+      const sb = supabaseBrowser();
+      await Promise.all(recheck.map((id) => sb.rpc("erp_sr_item_check", { p_request: request.id, p_item: id, p_side: "pack", p_on: true })));
+      onChanged?.();
+    }
+    void Swal.fire({ ...swal, toast: true, position: "top", timer: 1800, showConfirmButton: false, icon: "info", title: "↩️ Deshecho: volvieron a la lista" });
   }
 
   function printBox(number: number, formato: "guia" | "carta") {
@@ -103,9 +191,22 @@ export function useProductBoxes(request: SrDetail["request"] | null, items: SrIt
     const r = await Swal.fire({ ...swal, icon: "question", title: `¿Vaciar la ${boxTitle(b)}?`, text: `Sus ${boxUnits(b)} und. vuelven a «sin caja». No se pierde nada del pedido.`, showCancelButton: true, confirmButtonText: "Vaciar", cancelButtonText: "Cancelar" });
     if (r.isConfirmed) await call("erp_sr_box_take", { p_box: b.id, p_items: null, p_key: newKey() }, "Caja vacía");
   }
+  /** Borrar la caja por completo: sus productos vuelven a la lista («sin caja», sin chulo). El inventario no cambia. */
   async function deleteBox(b: SrBox) {
-    const r = await Swal.fire({ ...swal, icon: "warning", title: `¿Borrar la ${boxTitle(b)}?`, text: "Está vacía. Las demás cajas conservan su número.", showCancelButton: true, confirmButtonText: "Borrar", cancelButtonText: "Cancelar", confirmButtonColor: "#dc2626" });
-    if (r.isConfirmed && (await call("erp_sr_box_delete", { p_box: b.id }, "Caja borrada"))) setSheet(null);
+    const units = boxUnits(b);
+    const r = await Swal.fire({
+      ...swal, icon: "warning", title: `¿Borrar la ${boxTitle(b)}?`,
+      text: b.items.length
+        ? `Sus ${b.items.length} producto${b.items.length === 1 ? "" : "s"} (${units} und.) vuelven a la lista sin caja y sin chulo. Queda en el chat. Las demás cajas conservan su número.`
+        : "Está vacía. Las demás cajas conservan su número.",
+      showCancelButton: true, confirmButtonText: "Sí, borrar", cancelButtonText: "Cancelar", confirmButtonColor: "#dc2626",
+    });
+    if (!r.isConfirmed) return;
+    // Vacía: la llamada de siempre (sirve con o sin 20261361). Con productos: p_empty (20261361).
+    const res = b.items.length
+      ? await call("erp_sr_box_delete", { p_box: b.id, p_empty: true }, `🗑️ ${boxTitle(b)} borrada`, MISSING_FAST)
+      : await call("erp_sr_box_delete", { p_box: b.id }, "Caja borrada");
+    if (res) setSheet(null);
   }
   async function receiveBox(b: SrBox, on: boolean) {
     if (on) {
@@ -125,9 +226,10 @@ export function useProductBoxes(request: SrDetail["request"] | null, items: SrIt
 
   return {
     request, list, canEdit, canReceive, origin: boxes.data?.origin, error: boxes.error, ready: Boolean(boxes.data), dist, itemById,
-    picking, setPicking, selection, selCount, selUnits, pending, free,
+    picking, setPicking, selection, selCount, selUnits, pending, free, target, checkedReadyCount, start, putChecked, addTo, pickMore, closeSheet,
     toggle: (id: string) => setSel((cur) => { const n = { ...cur }; if (n[id]) delete n[id]; else if (free(id) > 0) n[id] = free(id); return n; }),
     setQty: (id: string, q: number) => setSel((cur) => ({ ...cur, [id]: Math.max(1, Math.min(free(id) || 1, Math.floor(q) || 1)) })),
+    remove: (id: string) => setSel((cur) => { const n = { ...cur }; delete n[id]; return n; }),
     selectIds: (ids: string[]) => setSel(() => Object.fromEntries(ids.filter((id) => free(id) > 0).map((id) => [id, free(id)]))),
     clear: () => setSel({}),
     sheet, setSheet, busy, call, reload: boxes.reload,
@@ -191,11 +293,11 @@ export function BoxesPanel({ ctl, shown }: { ctl: ProductBoxesCtl; shown: SrItem
           </button>
         ))}
         {canEdit && !ctl.picking ? (
-          <button type="button" onClick={() => ctl.setPicking(true)} disabled={!ctl.pending.length}
-            className="flex w-[86px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed p-1.5 text-[11px] font-black disabled:opacity-40"
+          <button type="button" onClick={ctl.start} disabled={!ctl.pending.length || ctl.busy}
+            className="flex w-[86px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed p-1.5 text-[11px] font-black leading-tight disabled:opacity-40"
             style={{ borderColor: BOX_ORANGE, color: BOX_ORANGE }}>
             <PackagePlus size={22} />
-            {list.length ? "Otra caja" : "Crear caja"}
+            {ctl.checkedReadyCount ? `Caja nueva con ${ctl.checkedReadyCount} chuleado${ctl.checkedReadyCount === 1 ? "" : "s"}` : list.length ? "Otra caja" : "Crear caja"}
           </button>
         ) : null}
       </div>
@@ -204,7 +306,9 @@ export function BoxesPanel({ ctl, shown }: { ctl: ProductBoxesCtl; shown: SrItem
       <div className="space-y-1.5 px-3 pb-2.5 empty:hidden">
         {ctl.picking ? (
           <div className="flex flex-wrap items-center gap-2 rounded-xl px-2.5 py-2 text-[11px]" style={{ background: "color-mix(in oklab, #ea580c 10%, transparent)" }}>
-            <span className="min-w-0 flex-1 font-bold" style={{ color: BOX_ORANGE }}>Toca los productos de la lista que van en la Caja {nextNumber}. Puedes cambiar cuántas van.</span>
+            <span className="min-w-0 flex-1 font-bold" style={{ color: BOX_ORANGE }}>
+              {ctl.target ? `Toca los productos que agregas a la ${boxTitle(ctl.target)}.` : `Toca los productos de la lista que van en la Caja ${nextNumber}.`} Puedes cambiar cuántas van.
+            </span>
             {shownFree.length ? (
               <button type="button" onClick={() => (allShown ? ctl.clear() : ctl.selectIds(shownFree.map((i) => i.id)))} className="rounded-full border px-2.5 py-1 font-bold" style={{ borderColor: BOX_ORANGE, color: BOX_ORANGE }}>
                 {allShown ? "Ninguno" : `Todos (${shownFree.length})`}
@@ -212,10 +316,10 @@ export function BoxesPanel({ ctl, shown }: { ctl: ProductBoxesCtl; shown: SrItem
             ) : null}
           </div>
         ) : !list.length ? (
-          <p className="text-[11px]" style={{ color: "var(--t-muted)" }}>Toca «Crear caja», elige los productos de la lista y guárdalos juntos para imprimir su adhesivo.</p>
+          <p className="text-[11px]" style={{ color: "var(--t-muted)" }}>Chulea los productos y toca la cajita naranja: quedan en una caja nueva y salen de la lista.</p>
         ) : (
           <p className="text-[11px]" style={{ color: "var(--t-muted)" }}>
-            {t.unitsUnboxed === 0 ? `✅ Todo está en cajas.${t.open ? ` Faltan por cerrar ${t.open}.` : " Todas cerradas."}` : `Sin caja: ${t.refsUnboxed} ref. · ${t.unitsUnboxed} und.`} Toca una caja para ver su contenido.
+            {t.unitsUnboxed === 0 ? `✅ Todo está en cajas.${t.open ? ` Faltan por cerrar ${t.open}.` : " Todas cerradas."}` : `Sin caja: ${t.refsUnboxed} ref. · ${t.unitsUnboxed} und.`} Toca una caja para ver lo que tiene, agregarle o borrarla.
           </p>
         )}
         {dist.over.length ? (
@@ -302,9 +406,13 @@ export function BoxChips({ ctl, itemId }: { ctl: ProductBoxesCtl; itemId: string
 
 // ------------------------------------------------------------------ abajo: armar caja
 
-/** Barra de abajo mientras se arma una caja. «Crear caja» directo; «⋯» para elegir otra caja, nombre, color o frágil. */
+/**
+ * Barra de abajo mientras se eligen productos en la lista. «Crear caja» (o «Agregar a la Caja N» si se entró desde una
+ * caja) guarda directo; «⋯» abre la hoja para cambiar cantidades, elegir otra caja o ponerle nombre, color y frágil.
+ */
 export function PickBar({ ctl }: { ctl: ProductBoxesCtl }) {
   const openBoxes = ctl.list.filter((b) => b.status === "open");
+  const target = ctl.target;
   return (
     <div className="pointer-events-auto mx-1 flex items-center gap-2 rounded-2xl border p-2 shadow-[0_14px_34px_-12px_rgba(0,0,0,.6)] backdrop-blur"
       style={{ borderColor: BOX_ORANGE, background: "color-mix(in oklab, var(--t-bg-base) 94%, transparent)" }}>
@@ -318,21 +426,27 @@ export function PickBar({ ctl }: { ctl: ProductBoxesCtl }) {
         aria-label="Más opciones de la caja" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border disabled:opacity-40" style={{ borderColor: BOX_ORANGE, color: BOX_ORANGE }}>
         <MoreHorizontal size={18} />
       </button>
-      <button type="button" onClick={() => void ctl.saveTo(null)} disabled={ctl.busy || !ctl.selCount}
-        className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-black text-white disabled:opacity-50" style={{ background: BOX_ORANGE }}>
-        <PackagePlus size={16} /> Crear caja
+      <button type="button" onClick={() => void ctl.saveTo(target?.id ?? null)} disabled={ctl.busy || !ctl.selCount}
+        className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-black text-white disabled:opacity-50" style={{ background: target ? boxColor(target) : BOX_ORANGE }}>
+        <PackagePlus size={16} /> {ctl.busy ? "Guardando…" : target ? `A la Caja ${target.number}` : "Crear caja"}
       </button>
     </div>
   );
 }
 
-/** Botón redondo naranja (abajo, junto a las flechas): empezar a armar una caja. */
+/**
+ * Botón redondo naranja (abajo, junto a las flechas). Con productos chuleados sin caja los guarda de una vez (muestra
+ * cuántos); si no hay, se eligen tocándolos en la lista.
+ */
 export function PickFab({ ctl }: { ctl: ProductBoxesCtl }) {
   if (!ctl.canEdit || ctl.picking || !ctl.ready) return null;
+  const n = ctl.checkedReadyCount;
   return (
-    <button type="button" onClick={() => ctl.setPicking(true)} disabled={!ctl.pending.length} title="Crear una caja con productos de la lista" aria-label="Crear caja"
-      className="pointer-events-auto grid h-11 w-11 shrink-0 place-items-center rounded-full text-white shadow-lg transition hover:-translate-y-0.5 disabled:opacity-40" style={{ background: BOX_ORANGE }}>
+    <button type="button" onClick={ctl.start} disabled={!ctl.pending.length || ctl.busy}
+      title={n ? `Caja nueva con los ${n} chuleados (salen de la lista)` : "Crear una caja con productos de la lista"} aria-label={n ? `Caja nueva con ${n} productos chuleados` : "Crear caja"}
+      className="pointer-events-auto relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-white shadow-lg transition hover:-translate-y-0.5 disabled:opacity-40" style={{ background: BOX_ORANGE }}>
       <PackagePlus size={19} />
+      {n ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full border-2 px-1 text-[10px] font-black tabular-nums" style={{ background: "#22c55e", borderColor: "var(--t-bg-base)" }}>{n}</span> : null}
     </button>
   );
 }
@@ -342,14 +456,17 @@ export function PickFab({ ctl }: { ctl: ProductBoxesCtl }) {
 function BoxesSheets({ ctl }: { ctl: ProductBoxesCtl }) {
   const s = ctl.sheet;
   if (!s || !ctl.request) return null;
-  const close = () => ctl.setSheet(null);
+  const close = ctl.closeSheet;
   const back = (id: string) => ctl.setSheet({ kind: "box", id });
   if (s.kind === "box") {
     const b = ctl.list.find((x) => x.id === s.id);
     return b ? <BoxSheet ctl={ctl} box={b} onClose={close} /> : null;
   }
   if (s.kind === "save") {
-    return <SaveSheet boxes={ctl.list} selection={ctl.selection} itemById={ctl.itemById} busy={ctl.busy} onClose={close} onSave={(boxId, extra) => void ctl.saveTo(boxId, extra)} />;
+    return (
+      <SaveSheet boxes={ctl.list} selection={ctl.selection} itemById={ctl.itemById} busy={ctl.busy} free={ctl.free} target={ctl.target?.id ?? null}
+        onQty={ctl.setQty} onRemove={ctl.remove} onPickMore={ctl.pickMore} onClose={close} onSave={(boxId, extra) => void ctl.saveTo(boxId, extra)} />
+    );
   }
   if (s.kind === "edit") {
     const b = ctl.list.find((x) => x.id === s.id);
@@ -438,11 +555,28 @@ function BoxSheet({ ctl, box: b, onClose }: { ctl: ProductBoxesCtl; box: SrBox; 
       {/* Acciones de quien arma */}
       {canEdit ? (
         <div className="mt-3">
+          {/* Agregar más a esta caja: se tocan en la lista y van directo aquí. */}
+          {b.status === "open" ? (
+            <div className="mb-2 grid gap-1.5">
+              {/* Lo chuleado que aún no tiene caja entra aquí de un toque. */}
+              {ctl.checkedReadyCount ? (
+                <button type="button" onClick={() => ctl.putChecked(b.id)} disabled={busy}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-black text-white disabled:opacity-50" style={{ background: color }}>
+                  <PackagePlus size={16} /> Meter aquí {ctl.checkedReadyCount === 1 ? "el chuleado" : `los ${ctl.checkedReadyCount} chuleados`}
+                </button>
+              ) : null}
+              <button type="button" onClick={() => ctl.addTo(b.id)} disabled={busy || !ctl.pending.length}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed text-sm font-black disabled:opacity-40" style={{ borderColor: color, color }}>
+                <Plus size={16} /> {ctl.pending.length ? "Elegir productos para esta caja" : "Todo está en cajas"}
+              </button>
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-1.5">
             {b.status === "open"
               ? <SmallBtn onClick={() => void ctl.closeBox(b, true)} disabled={busy || !b.items.length}><Lock size={13} /> Cerrar caja</SmallBtn>
               : <SmallBtn onClick={() => void ctl.closeBox(b, false)} disabled={busy}><LockOpen size={13} /> Volver a abrir</SmallBtn>}
             <SmallBtn onClick={() => ctl.setSheet({ kind: "edit", id: b.id })} disabled={busy}><Pencil size={13} /> Nombre, color y datos</SmallBtn>
+            <SmallBtn danger onClick={() => void ctl.deleteBox(b)} disabled={busy}><Trash2 size={13} /> Borrar caja</SmallBtn>
             <button type="button" onClick={() => setMore((v) => !v)} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-bold" style={{ borderColor: "var(--t-card-border)" }}>
               Más <ChevronDown size={12} style={{ transform: more ? "rotate(180deg)" : undefined }} />
             </button>
@@ -451,8 +585,7 @@ function BoxSheet({ ctl, box: b, onClose }: { ctl: ProductBoxesCtl; box: SrBox; 
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               <SmallBtn onClick={() => ctl.setSheet({ kind: "print", boxIds: [b.id] })}><Printer size={13} /> Otros formatos</SmallBtn>
               {b.items.length && ctl.request ? <SmallBtn onClick={() => router.push(`/dashboard/etiquetas?pedido=${ctl.request!.id}&caja=${b.number}`)}><Tag size={13} /> Etiquetas de sus productos</SmallBtn> : null}
-              {b.status === "open" && b.items.length ? <SmallBtn onClick={() => void ctl.emptyBox(b)} disabled={busy}><PackageOpen size={13} /> Vaciar</SmallBtn> : null}
-              {!b.items.length ? <SmallBtn danger onClick={() => void ctl.deleteBox(b)} disabled={busy}><Trash2 size={13} /> Borrar</SmallBtn> : null}
+              {b.status === "open" && b.items.length ? <SmallBtn onClick={() => void ctl.emptyBox(b)} disabled={busy}><PackageOpen size={13} /> Vaciar (la caja queda)</SmallBtn> : null}
             </div>
           ) : null}
         </div>

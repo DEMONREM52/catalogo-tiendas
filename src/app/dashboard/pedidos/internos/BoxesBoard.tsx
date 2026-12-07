@@ -6,6 +6,10 @@ import { Minus, Plus, Printer, X } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { STOCK_REQUESTS_CHANGED_EVENT, srError, type SrDetail, type SrItem } from "./types";
 import { BOX_COLORS, boxColor, boxTitle, boxUnits, type SrBox, type SrBoxes } from "./boxes";
+import { Thumb } from "../../inventario/LineEditor";
+
+/** Naranja de las cajas (el mismo de ProductBoxes; aquí no se importa de allá para no dar la vuelta). */
+const BOX_NEW = "#ea580c";
 
 const MISSING = "Para usar cajas, ejecuta en Supabase la migración 20261348_cajas_pedidos.sql.";
 /** Llave para no repetir un cambio (doble toque o reintento). randomUUID no existe fuera de https: se arma una v4. */
@@ -105,13 +109,20 @@ function ColorPick({ value, onChange, auto }: { value: string | null; onChange: 
   );
 }
 
-export function SaveSheet({ boxes, selection, itemById, busy, onClose, onSave }: {
-  boxes: SrBox[]; selection: Record<string, number>; itemById: Map<string, SrItem>; busy: boolean; onClose: () => void;
+/**
+ * «Guardar en caja» (05/12/2026). Llega con lo chuleado (o lo elegido en la lista) y todo lo que le queda sin caja:
+ * se cambia la cantidad de cada uno aquí mismo, y UN toque lo guarda en la caja nueva (abajo) o en una abierta.
+ * Nombre, color y frágil son opcionales y van plegados.
+ */
+export function SaveSheet({ boxes, selection, itemById, busy, free, target, onQty, onRemove, onPickMore, onClose, onSave }: {
+  boxes: SrBox[]; selection: Record<string, number>; itemById: Map<string, SrItem>; busy: boolean;
+  free: (id: string) => number; target: string | null;
+  onQty: (id: string, qty: number) => void; onRemove: (id: string) => void; onPickMore: () => void; onClose: () => void;
   onSave: (boxId: string | null, extra?: { name: string; color: string | null; notes: string; fragile: boolean }) => void;
 }) {
   const open = boxes.filter((b) => b.status === "open");
   const nextNumber = (boxes.reduce((m, b) => Math.max(m, b.number), 0) || 0) + 1;
-  const [target, setTarget] = useState<string>("new");
+  const [more, setMore] = useState(false);
   const [name, setName] = useState("");
   const [color, setColor] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
@@ -119,39 +130,81 @@ export function SaveSheet({ boxes, selection, itemById, busy, onClose, onSave }:
   const entries = Object.entries(selection);
   const units = entries.reduce((s, [, q]) => s + q, 0);
   const auto = boxColor({ number: nextNumber, color: null });
+  const tgt = target ? open.find((b) => b.id === target) ?? null : null;
+  const others = open.filter((b) => b.id !== tgt?.id);
+  const none = busy || !entries.length;
   return (
     <SheetFrame title="📦 Guardar en caja" onClose={onClose}
       footer={
-        <button type="button" disabled={busy || !entries.length} onClick={() => onSave(target === "new" ? null : target, target === "new" ? { name, color, notes, fragile } : undefined)}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-base font-black text-white disabled:opacity-60" style={{ background: "linear-gradient(135deg, var(--t-accent), color-mix(in oklab, var(--t-accent) 70%, #000))" }}>
-          {busy ? "Guardando…" : target === "new" ? `Crear Caja ${nextNumber} · ${units} und.` : `Agregar a la ${boxTitle(open.find((b) => b.id === target) ?? { number: 0, name: null })} · ${units} und.`}
-        </button>
-      }>
-      <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: "var(--t-muted)" }}>¿En qué caja?</p>
-      <div className="mt-1.5 grid gap-1.5">
-        <button type="button" onClick={() => setTarget("new")} className="flex items-center gap-2 rounded-xl border p-2.5 text-left text-sm font-bold" style={target === "new" ? { borderColor: "var(--t-accent)", background: "color-mix(in oklab, var(--t-accent) 10%, transparent)" } : { borderColor: "var(--t-card-border)" }}>
-          <span className="grid h-8 w-8 place-items-center rounded-lg text-white" style={{ background: color ?? auto }}><Plus size={16} /></span> Nueva caja (Caja {nextNumber})
-        </button>
-        {open.map((b) => (
-          <button key={b.id} type="button" onClick={() => setTarget(b.id)} className="flex items-center gap-2 rounded-xl border p-2.5 text-left text-sm font-bold" style={target === b.id ? { borderColor: "var(--t-accent)", background: "color-mix(in oklab, var(--t-accent) 10%, transparent)" } : { borderColor: "var(--t-card-border)" }}>
-            <span className="grid h-8 w-8 place-items-center rounded-lg text-xs font-black text-white" style={{ background: boxColor(b) }}>{b.number}</span>
-            <span className="min-w-0 flex-1 truncate">{boxTitle(b)}</span>
-            <span className="text-[11px] font-semibold" style={{ color: "var(--t-muted)" }}>{b.items.length} ref. · {boxUnits(b)} und.</span>
+        <div className="grid gap-2">
+          {tgt ? (
+            <button type="button" disabled={none} onClick={() => onSave(tgt.id)}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-base font-black text-white disabled:opacity-60" style={{ background: boxColor(tgt) }}>
+              {busy ? "Guardando…" : `Agregar a la ${boxTitle(tgt)} · ${units} und.`}
+            </button>
+          ) : null}
+          <button type="button" disabled={none} onClick={() => onSave(null, { name, color, notes, fragile })}
+            className={`flex w-full items-center justify-center gap-2 rounded-2xl font-black disabled:opacity-60 ${tgt ? "h-11 border text-sm" : "h-12 text-base text-white"}`}
+            style={tgt ? { borderColor: "var(--t-card-border)" } : { background: `linear-gradient(135deg, ${BOX_NEW}, color-mix(in oklab, ${BOX_NEW} 72%, #000))` }}>
+            <Plus size={18} /> {busy && !tgt ? "Guardando…" : `Caja nueva (Caja ${nextNumber}) · ${units} und.`}
           </button>
-        ))}
+        </div>
+      }>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: "var(--t-muted)" }}>Van {entries.length} producto{entries.length === 1 ? "" : "s"} · {units} und.</p>
+        <button type="button" onClick={onPickMore} className="shrink-0 text-[12px] font-bold" style={{ color: "var(--t-accent)" }}>+ Elegir otros en la lista</button>
       </div>
-      {target === "new" ? (
-        <div className="mt-3 space-y-2">
-          <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} placeholder={`Nombre (opcional): ej. Frágiles, Ollas…`} className={fieldCls} style={fieldStyle} />
+      <ul className="mt-1.5 space-y-1.5">
+        {entries.map(([id, q]) => {
+          const it = itemById.get(id);
+          const max = free(id);
+          return (
+            <li key={id} className="flex items-center gap-2 rounded-xl border p-1.5" style={{ borderColor: "var(--t-card-border)" }}>
+              <Thumb src={it?.image_url ?? null} size={38} />
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 block text-[12px] font-bold leading-snug">{it?.name ?? "Producto"}</span>
+                <span className="block text-[10px] font-semibold" style={{ color: "var(--t-muted)" }}>{q === max ? `Todas (${max})` : `${q} de ${max} sin caja`}</span>
+              </span>
+              <IconBtn label="Una menos" onClick={() => onQty(id, q - 1)} disabled={q <= 1}><Minus size={13} /></IconBtn>
+              <input value={q} inputMode="numeric" aria-label={`Cuántas de ${it?.name ?? "este producto"} van a la caja`} onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => onQty(id, Number(e.target.value.replace(/\D/g, "")) || 1)}
+                className="h-8 w-12 shrink-0 rounded-lg border text-center text-sm font-black outline-none" style={{ borderColor: BOX_NEW, background: "var(--t-card-bg)", color: "var(--t-text)" }} />
+              <IconBtn label="Una más" onClick={() => onQty(id, q + 1)} disabled={q >= max}><Plus size={13} /></IconBtn>
+              <IconBtn label={`Quitar ${it?.name ?? "producto"} (no va en esta caja)`} onClick={() => onRemove(id)}><X size={13} /></IconBtn>
+            </li>
+          );
+        })}
+        {!entries.length ? <li className="py-4 text-center text-xs" style={{ color: "var(--t-muted)" }}>Nada por guardar. Toca «Elegir otros en la lista».</li> : null}
+      </ul>
+
+      {others.length ? (
+        <>
+          <p className="mt-4 text-[11px] font-bold uppercase tracking-wide" style={{ color: "var(--t-muted)" }}>O agrégalos a una caja abierta</p>
+          <div className="mt-1.5 grid gap-1.5">
+            {others.map((b) => (
+              <button key={b.id} type="button" disabled={none} onClick={() => onSave(b.id)}
+                className="flex items-center gap-2 rounded-xl border p-2.5 text-left text-sm font-bold disabled:opacity-50" style={{ borderColor: `color-mix(in oklab, ${boxColor(b)} 45%, var(--t-card-border))` }}>
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-black text-white" style={{ background: boxColor(b) }}>{b.number}</span>
+                <span className="min-w-0 flex-1 truncate">{boxTitle(b)}</span>
+                <span className="shrink-0 text-[11px] font-semibold" style={{ color: "var(--t-muted)" }}>{b.items.length} ref. · {boxUnits(b)} und.</span>
+                <Plus size={15} className="shrink-0" />
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="mt-4 text-left text-[12px] font-bold" style={{ color: "var(--t-accent)" }}>
+        {more ? "▾" : "▸"} Nombre, color, observaciones o frágil de la caja nueva (opcional)
+      </button>
+      {more ? (
+        <div className="mt-2 space-y-2">
+          <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} placeholder="Nombre: ej. Frágiles, Ollas…" className={fieldCls} style={fieldStyle} />
           <ColorPick value={color} onChange={setColor} auto={auto} />
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 500))} placeholder="Observaciones (opcional)" rows={2} className={fieldCls} style={fieldStyle} />
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value.slice(0, 500))} placeholder="Observaciones" rows={2} className={fieldCls} style={fieldStyle} />
           <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={fragile} onChange={(e) => setFragile(e.target.checked)} /> ⚠️ Frágil</label>
         </div>
       ) : null}
-      <p className="mt-4 text-[11px] font-bold uppercase tracking-wide" style={{ color: "var(--t-muted)" }}>Va en la caja · {entries.length} ref. · {units} und.</p>
-      <ul className="mt-1 divide-y text-sm" style={{ borderColor: "var(--t-card-border)" }}>
-        {entries.map(([id, q]) => <li key={id} className="flex justify-between gap-2 py-1.5"><span className="min-w-0 truncate">{itemById.get(id)?.name ?? "Producto"}</span><b className="tabular-nums">{q}</b></li>)}
-      </ul>
     </SheetFrame>
   );
 }

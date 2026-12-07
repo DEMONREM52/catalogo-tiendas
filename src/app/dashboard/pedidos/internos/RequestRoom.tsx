@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, m as motion } from "framer-motion";
 import { CodeToggle } from "@/components/products/CodeToggle";
@@ -26,7 +26,7 @@ import { MAX_BYTES, clock, kindOf, mediaMeta, prepareImage, uploadChatFile, useR
 import { markOwnAction, soundFor } from "@/lib/sounds/notify";
 import { useQtyAutosave } from "./qty-save";
 import { newKey, useRequestBoxes } from "./BoxesBoard";
-import { distribution } from "./boxes";
+import { distribution, fullyBoxed } from "./boxes";
 import { BoxChips, BoxesPanel, PickBar, PickFab, PickMark, PickQty, BOX_ORANGE, useProductBoxes } from "./ProductBoxes";
 import { useCanEditRequests } from "./can-edit";
 import dynamic from "next/dynamic";
@@ -34,7 +34,7 @@ import dynamic from "next/dynamic";
 const EditRequestSheet = dynamic(() => import("./EditRequestSheet").then((m) => m.EditRequestSheet), { ssr: false });
 
 const NO_ITEMS: SrItem[] = [];
-import { STOCK_REQUESTS_CHANGED_EVENT, SR_STATUS, SR_STEPS, isOpen, srError, timeAgo, type SrDetail, type SrItem, type SrSignStep } from "./types";
+import { STOCK_REQUESTS_CHANGED_EVENT, SR_STATUS, SR_STEPS, isOpen, srError, timeAgo, type SrDetail, type SrItem, type SrSignStep, type SrStatus } from "./types";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
 
 const swal = { background: "var(--t-bg-base)", color: "var(--t-text)", confirmButtonColor: "#8b5cf6" };
@@ -72,6 +72,17 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   // Lista de chequeo (20261277): lo empacado (quien despacha) y lo contado al recibir (quien recibe).
   const [checks, setChecks] = useState<Array<{ item_id: string; side: "pack" | "receive"; by: string | null; at: string }>>([]);
   const [onlyPending, setOnlyPending] = useState(false);
+  // Guardar en caja chulea solo y sacar de la caja quita el chulo (20261361): después de cada cambio de cajas se recargan.
+  const checksFor = useRef(requestId);
+  useEffect(() => { checksFor.current = requestId; }, [requestId]);
+  const reloadChecks = useCallback(() => {
+    const id = requestId;
+    if (!id) return;
+    void supabaseBrowser().rpc("erp_sr_item_checks", { p_request: id }).then(({ data: c, error: e }) => {
+      if (!e && Array.isArray(c) && checksFor.current === id) setChecks(c as typeof checks);
+    });
+  }, [requestId]);
+  const packChecked = useMemo(() => checks.filter((c) => c.side === "pack").map((c) => c.item_id), [checks]);
   const [itemQuery, setItemQuery] = useState("");
   const [codeOnly] = useCodeSearch();
   // Celular: el buscador de la lista se abre con 🔍 (así la barra fija ocupa poco).
@@ -107,7 +118,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   // Productos y cajas en un solo lugar (29/11/2026): panel de cajas arriba, la lista debajo y «Crear caja»
   // convierte la misma lista en selección. Antes eran dos pestañas («Lista de empaque» y «Cajas»).
   const boxes = useRequestBoxes(requestId);
-  const pb = useProductBoxes(data?.request ?? null, data?.items ?? NO_ITEMS, boxes);
+  const pb = useProductBoxes(data?.request ?? null, data?.items ?? NO_ITEMS, boxes, { packChecked, onChanged: reloadChecks });
   const openBox = pb.openBox;
   // Llegó escaneando el QR de una caja: abre esa caja.
   const [focusBox, setFocusBox] = useState<string | null>(null);
@@ -341,6 +352,33 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
     await load();
     onChanged();
     return res ?? true;
+  }
+
+  // ------------------------------------------------------------ revertir un paso (20261363)
+  // Dueño o administrador: Recibido → En camino → Preparando → Enviado, un paso a la vez, con motivo; queda en el chat.
+  const REVERT_INFO: Partial<Record<SrStatus, { to: SrStatus; what: string }>> = {
+    received: { to: "dispatched", what: "Se deshace lo recibido: sale del inventario de quien recibió, las diferencias vuelven a como estaban en el origen y se anula la deuda de ese traslado. Hay que volver a firmar «Recibió» y confirmar lo que llegó." },
+    dispatched: { to: "preparing", what: "Se anula el traslado y las unidades vuelven a quien despacha. Se borran las firmas «Revisó» y «Lo lleva». Cantidades, chulos y cajas se quedan." },
+    preparing: { to: "pending", what: "Nadie lo queda atendiendo. Cantidades, chulos y cajas se quedan." },
+  };
+  const revertKey = useRef<string | null>(null);
+  async function revertStep() {
+    const req = data?.request;
+    const info = req ? REVERT_INFO[req.status] : undefined;
+    if (!req || !info || busy) return;
+    const res = await Swal.fire({
+      ...swal, icon: "warning", title: `↩️ Volver a «${SR_STATUS[info.to].short}»`,
+      html: `Pedido #${req.number} está en «${SR_STATUS[req.status].short}».<br/><br/><span style="font-size:13px">${info.what}</span><br/><br/><b>¿Por qué se revierte?</b>`,
+      input: "textarea", inputPlaceholder: "Ej.: no se recibió bien la mercancía, se equivocaron al contar", showCancelButton: true,
+      confirmButtonText: "Revertir", cancelButtonText: "No", confirmButtonColor: "#dc2626",
+      inputValidator: (v) => (String(v ?? "").trim().length < 3 ? "Escribe el motivo" : null),
+    });
+    if (!res.isConfirmed) return;
+    // Misma llave si se reintenta tras un error de conexión: nunca revierte dos pasos.
+    revertKey.current ??= crypto.randomUUID();
+    const done = await run("erp_sr_revert_step", { p_request: req.id, p_from: req.status, p_reason: String(res.value).trim(), p_key: revertKey.current },
+      `Volvió a «${SR_STATUS[info.to].short}»`);
+    if (done) revertKey.current = null;
   }
 
   // ------------------------------------------------------------ pase y pase (20261359)
@@ -599,9 +637,14 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   const filteredByComments = onlyCommented ? sortedItems.filter((i) => openCommentItems.has(i.id)) : sortedItems;
   const foldText = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const queryWords = foldText(itemQuery.trim()).split(/\s+/).filter(Boolean);
-  const shownItems = !queryWords.length ? filteredByComments
-    : codeOnly ? filteredByComments.filter((i) => hasExactCode(i, itemQuery))
-    : filteredByComments.filter((i) => { const h = foldText(`${i.name} ${i.sku ?? ""}`); return queryWords.every((w) => h.includes(w)); });
+  // Empaque: lo que ya va completo en cajas no se muestra; queda solo en su caja (07/12/2026: «que no se mezclen»).
+  // Solo buscando aparece, con su chip de caja, para saber dónde quedó.
+  const boxedCount = checkSide === "pack" && data ? data.items.filter((i) => fullyBoxed(pb.dist, i.id)).length : 0;
+  const hideBoxed = boxedCount > 0 && !queryWords.length;
+  const listed = hideBoxed ? filteredByComments.filter((i) => !fullyBoxed(pb.dist, i.id)) : filteredByComments;
+  const shownItems = !queryWords.length ? listed
+    : codeOnly ? listed.filter((i) => hasExactCode(i, itemQuery))
+    : listed.filter((i) => { const h = foldText(`${i.name} ${i.sku ?? ""}`); return queryWords.every((w) => h.includes(w)); });
   async function toggleCheck(itemId: string) {
     if (!canCheck || !data) return;
     const on = !checked.has(itemId);
@@ -730,6 +773,14 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
       ) : null}
       {showChecklist ? <BoxesPanel ctl={pb} shown={shownItems} /> : null}
       <div className="space-y-2">
+        {hideBoxed && shownItems.length ? (
+          <p className="flex items-center gap-2 rounded-2xl border border-dashed px-3 py-2 text-[12px] font-bold"
+            style={{ borderColor: `color-mix(in oklab, ${BOX_ORANGE} 55%, var(--t-card-border))` }}>
+            <Package size={15} className="shrink-0" style={{ color: BOX_ORANGE }} />
+            <span className="min-w-0 flex-1">{boxedCount} producto{boxedCount === 1 ? " está" : "s están"} en cajas: {boxedCount === 1 ? "se ve" : "se ven"} tocando su caja, arriba. Aquí queda lo que falta.</span>
+          </p>
+        ) : null}
+        {hideBoxed && !shownItems.length && !onlyPending && !onlyCommented ? <p className="rounded-2xl border p-4 text-center text-sm" style={{ borderColor: "#22c55e" }}>📦✅ Todo está en cajas. Toca una caja arriba para ver lo que tiene.</p> : null}
         {onlyPending && doneCount === data.items.length ? <p className="rounded-2xl border p-4 text-center text-sm" style={{ borderColor: "#22c55e" }}>🎉 No falta nada por chulear.</p> : null}
         {queryWords.length && !shownItems.length ? <p className="rounded-2xl border p-4 text-center text-sm" style={{ borderColor: "var(--t-card-border)", color: "var(--t-muted)" }}>🔎 Ningún producto del pedido coincide con «{itemQuery.trim()}».</p> : null}
         {shownItems.map((i) => {
@@ -898,6 +949,22 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
             </a>
           ) : null}
         </div>
+      ) : null}
+
+      {/* Al final de todo (07/12/2026): la lista completa para imprimir o bajar en Excel, con los precios del punto
+          que se elija (por defecto, el que recibe). Allá se cambia el punto, el precio y las columnas. */}
+      <a href={`/documento/pedido-interno/${r.id}?punto=${r.from_point_id}&precio=2`} target="_blank" rel="noreferrer"
+        className="flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black" style={{ borderColor: "var(--t-accent)", color: "var(--t-accent)" }}
+        title={`Imprimir o descargar la lista con los precios de ${r.from_name} (o de otro punto)`}>
+        🖨️ Imprimir lista · precios de {r.from_name}, de otro punto o generales
+      </a>
+
+      {canEditData && REVERT_INFO[r.status] ? (
+        <button type="button" disabled={busy} onClick={() => void revertStep()}
+          className="flex items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-bold disabled:opacity-60" style={{ borderColor: "#dc2626", color: "#dc2626" }}
+          title="Solo dueño y administradores: deshace el último paso, con motivo, y queda en el chat">
+          ↩️ Revertir a «{SR_STATUS[REVERT_INFO[r.status]!.to].short}»
+        </button>
       ) : null}
 
       <div className="flex flex-wrap gap-2">

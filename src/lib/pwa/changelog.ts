@@ -1996,6 +1996,40 @@ export const RELEASES: Release[] = [
       { icon: "📏", text: "Filas bajitas, sin correr a la derecha" },
     ],
   },
+  {
+    id: 194, date: "2026-12-07", title: "📦 Cajas de pedidos internos: chulea, toca la cajita y listo",
+    summary: "Chulea los productos y toca la cajita naranja: se crea de una vez una caja nueva con ellos y salen de la lista; quedan solo en su caja, sin mezclarse con lo que falta. El aviso trae «Adhesivo» para imprimirlo y «Deshacer» por si fue sin querer. Cada toque es una caja nueva. Ya no hay que chulear dos veces. Dentro de cada caja: «Meter aquí los chuleados», «Elegir productos para esta caja», sacar unidades (vuelven a la lista) y «Borrar caja», que la borra con todo.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "✅", text: "Chulea los productos de la caja" },
+      { icon: "📦", text: "Toca la cajita naranja" },
+      { icon: "👋", text: "Salen de la lista: están en la caja" },
+      { icon: "🏷️", text: "Imprime el adhesivo desde el aviso" },
+      { icon: "🗑️", text: "Dentro de la caja: meter más, sacar o borrarla" },
+    ],
+  },
+  {
+    id: 195, date: "2026-12-07", title: "🖨️ Pedidos internos: imprimir la lista con los precios de cada punto",
+    summary: "Abajo del todo en cada pedido interno está «Imprimir lista». Eliges de qué punto son los precios (el que recibe, el que despacha u otro al que tengas acceso, como Cisneros, Zamora o San Roque), el precio 1 a 5 y, si quieres, un segundo precio. También qué columnas salen (referencia, pidió/recibido, firmas, fotos). Se imprime en carta o tirilla, o se descarga en Excel.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "🖨️", text: "Abajo del todo: «Imprimir lista»" },
+      { icon: "📍", text: "Elige el punto: Cisneros, Zamora…" },
+      { icon: "💲", text: "Elige el precio (1 a 5)" },
+      { icon: "⬇️", text: "Imprime o descarga en Excel" },
+    ],
+  },
+  {
+    id: 196, date: "2026-12-07", title: "↩️ Pedidos internos: revertir paso a paso",
+    summary: "El dueño o un administrador puede devolver un pedido interno un paso atrás: de Recibido a En camino, de En camino a Preparando y de Preparando a Enviado. Pide el motivo y todo queda en el chat. Al devolver lo recibido se deshace exacto el inventario y la deuda del punto, para volver a recibir bien.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "📦", text: "Abre el pedido y baja hasta el final" },
+      { icon: "↩️", text: "Toca «Revertir a…»" },
+      { icon: "✍️", text: "Escribe el motivo" },
+      { icon: "💬", text: "Queda en el chat del pedido" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

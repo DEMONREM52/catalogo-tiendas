@@ -27,7 +27,7 @@ Documento vivo del pedido «REMHUB LOGISTICS PRO» (supabase/migrations/ayuda.tx
 1. **Las cajas no mueven inventario.** Son logística: dicen en qué caja va cada unidad de lo que se envía. El inventario sigue moviéndose al enviar y al recibir, como hoy (§20 del pedido: «el empaquetado no es un movimiento de existencias»).
 2. **Las cajas cuelgan del pedido interno**, que hoy es la operación con chuleo, firmas, chat y enlace. El traslado se crea al enviar y queda unido al pedido.
 3. **Ninguna unidad en dos cajas:** la suma de las cajas de un producto nunca pasa de lo que se envía. Cada cambio bloquea el pedido mientras se guarda (`for update`), así dos personas empacando a la vez no se pisan, y lleva llave (`p_key`) para no repetirse con un doble toque o un reintento.
-4. **Nunca se pierde un producto:** solo se borra una caja vacía; vaciarla devuelve sus unidades a «sin caja». Las demás cajas conservan su número.
+4. **Nunca se pierde un producto:** vaciar o borrar una caja devuelve sus unidades a «sin caja». Borrar una caja con productos se puede desde 20261361 (pedido del usuario 05/12/2026), con confirmación y aviso en el chat; antes solo se borraba vacía. Las demás cajas conservan su número.
 5. **QR de caja sin datos:** lleva `…/dashboard/pedidos?tab=internos&caja=<código>`. Se resuelve con sesión y permisos (`erp_sr_box_resolve`); a quien no ve el pedido no le dice ni si existe. Escanearlo abre el pedido, no da nada por recibido.
 6. **Después de enviar, las cajas son solo de ver**, salvo en los pedidos que nacen de un traslado de Inventario (ver 7).
 7. **Traslado de Inventario = pedido interno (decisión del usuario, 27/11/2026).** Al guardarse, el traslado crea su pedido `origin = transfer`, unido por `transfer_id`. Nace **«En camino»** (no «en preparación» como se propuso al principio): en Inventario el traslado ya descuenta del origen al guardarse, y un pedido «en preparación» al enviarse crearía otro traslado y la mercancía saldría dos veces. Como allí se empaca después de guardar, sus cajas se pueden armar mientras va en camino y nadie ha empezado a recibir. Se crea con un disparador diferido (al final de la transacción) que no hace nada si el traslado ya tiene pedido (el que crea un pedido al enviarse) y nunca frena el traslado (si falla, queda `stock_request.from_transfer_failed` en la auditoría). El número del pedido sale como en «Nuevo pedido» (se lee de `erp_stock_request_create` al correr la migración).
@@ -56,10 +56,17 @@ Documento vivo del pedido «REMHUB LOGISTICS PRO» (supabase/migrations/ayuda.tx
 ## 4. Cajas (hecha)
 
 - **Base:** `supabase/migrations/20261348_cajas_pedidos.sql` (copia en `tests/sql/migraciones`). Tablas `erp_sr_box`, `erp_sr_box_items`, `erp_sr_box_ops` (llaves). Solo lectura por RLS (`erp__sr_visible`); se escribe únicamente por funciones `security definer` con `search_path = public` que revisan tienda, permiso y punto (`erp__sr_access → attend`).
-- **Funciones:** `erp_sr_boxes`, `erp_sr_box_put` (crear o agregar), `erp_sr_box_take` (sacar o vaciar), `erp_sr_box_move` (a otra caja o a una nueva), `erp_sr_box_update` (nombre, color, notas, frágil, peso, medidas, sello), `erp_sr_box_close` (cerrar o volver a abrir; queda en el chat), `erp_sr_box_delete` (solo vacía), `erp_sr_box_resolve` (QR).
+- **Funciones:** `erp_sr_boxes`, `erp_sr_box_put` (crear o agregar), `erp_sr_box_take` (sacar o vaciar), `erp_sr_box_move` (a otra caja o a una nueva), `erp_sr_box_update` (nombre, color, notas, frágil, peso, medidas, sello), `erp_sr_box_close` (cerrar o volver a abrir; queda en el chat), `erp_sr_box_delete` (vacía; con todo desde 20261361), `erp_sr_box_resolve` (QR).
 - **Pantalla:** en el pedido, pestaña «📦 Cajas» (`BoxesBoard.tsx`): resumen con avance, cajas como acordeones de color con número (nunca solo color), «Sin caja» con buscador y selección, barra flotante «Guardar en caja», hojas para guardar, editar, mover e imprimir. En la lista de empaque cada producto muestra «📦 C1·30 · C2·40 · 10 sin caja».
 - **Impresión:** `/documento/pedido-interno/[id]/cajas?que=…&formato=carta|pos80|pos58`.
 - **Pruebas:** `tests/sql/cajas_pedidos.test.mjs` (39) y `tests/pedidos/boxes.test.ts`.
+- **Cajas rápidas (20261361, 05/12/2026).** Pedido del usuario: «no quiero tener que chulear dos veces», que lo guardado se esconda, elegir la cantidad, borrar la caja por completo y agregarle productos. Decisiones:
+  - **Guardar en caja es chulear:** `erp_sr_box_put` chulea en «empaque» lo que queda completo en cajas (nunca quita un chulo). `erp_sr_box_take` y `erp_sr_box_delete` le quitan el chulo a lo sacado que ya no queda completo; lo chuleado a mano que no estaba en esa caja no se toca. `erp_sr_box_move` no cambia chulos (marca de transacción `remhub.sr_box_no_sync`). Solo en pendiente o preparando, como el chuleo de empaque. Ayuda: `erp__sr_box_sync_checks`.
+  - **La cajita naranja usa lo chuleado y no pregunta** (07/12/2026, «que se agreguen automáticamente»): si hay chuleados con algo sin caja, crea de una vez una caja nueva con todo lo que les queda. El aviso trae «🏷️ Adhesivo» y «↩️ Deshacer» (borra la caja, o saca lo agregado, y vuelve a chulear lo que ya estaba chuleado). Cada toque es una caja nueva; para meter más a una caja existente, «Meter aquí los chuleados» dentro de la caja. Para dejar menos unidades, se sacan dentro de la caja. Sin chuleados, se eligen tocándolos en la lista (con cantidad); la hoja «Guardar en caja» queda para «⋯».
+  - **Lo que va completo en cajas sale de la lista de empaque** y queda solo en su caja; no hay botón para volver a mezclarlo (07/12/2026). Buscando sí aparece, con su chip de caja. Del lado de quien recibe la lista se ve completa.
+  - **Dentro de la caja:** «Agregar productos a esta caja» (se tocan en la lista y van directo ahí) y «Borrar caja» a la vista (`erp_sr_box_delete(p_box, p_empty => true)`; la firma vieja `(uuid)` se reemplaza: con la nueva, `{p_box}` solo sigue funcionando).
+  - Al guardar ya no sale la ventana «¿La imprimes?»: el aviso de arriba se va solo en 8 s.
+  - Pruebas: `tests/sql/cajas_rapidas.test.mjs` (34) y `tests/pedidos/boxes.test.ts`.
 - **Pendiente de probar en el navegador, en celular y con impresora real.**
 
 ## 5. Para verificar después de correr 20261349
@@ -77,3 +84,14 @@ Documento vivo del pedido «REMHUB LOGISTICS PRO» (supabase/migrations/ayuda.tx
 - El conteo en grupo se actualiza revisando cada 4 s con la pestaña a la vista (no abre otra conexión en vivo).
 - No hay configuración por empresa del flujo ni permisos nuevos: cajas = quien despacha; recibir cajas = quien recibe (los permisos de siempre, revisados en la base).
 - La impresión usa la ventana del sistema; el ancho real de cada tirilla depende de la impresora (80 mm → 72 mm útiles; 58 mm → 48 mm).
+
+## Revertir un pedido interno paso a paso (20261363, 07/12/2026)
+
+- Solo el dueño o un administrador de la tienda (`erp__store_boss`), con motivo obligatorio; todo queda en el chat, la auditoría y `erp_sr_reverts`.
+- Un paso a la vez, con llave (no se repite) y `p_from` (un doble clic no salta dos pasos):
+  - **Recibido → En camino:** deshace exacto lo recibido (sale del que recibió; faltantes y «de más» vuelven a como estaban en el origen), anula la deuda de ese traslado, ajusta el costo promedio del punto, borra la firma «Recibió». El traslado vuelve a «en tránsito». Puede dejar inventario en negativo si ya vendieron (avisa en el chat).
+  - **En camino → Preparando:** anula el traslado (unidades al origen), suelta el pedido del traslado, borra «Revisó» y «Lo lleva». Cantidades, chulos y cajas se quedan.
+  - **Preparando → Enviado:** sin quien lo atienda.
+- Pedido nacido de un traslado de Inventario: solo Recibido → En camino.
+- El índice `erp_internal_docs_transfer` ahora cuenta solo documentos activos (para cobrar otra vez al volver a recibir).
+- Línea base de las funciones de Supabase: `tests/sql/fixtures/prod_pedidos_nucleo_20261207.sql`.

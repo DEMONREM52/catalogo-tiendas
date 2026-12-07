@@ -75,3 +75,19 @@ export function clampSelection(sel: Record<string, number>, unboxed: Map<string,
   }
   return out;
 }
+
+/** Ya va completo en cajas (todo lo que se envía). En la lista de empaque se esconde: se ve tocando su caja. */
+export const fullyBoxed = (d: Pick<Distribution, "boxed" | "unboxed">, id: string) => (d.boxed.get(id) ?? 0) > 0 && (d.unboxed.get(id) ?? 0) === 0;
+
+/**
+ * Al tocar la cajita (05/12/2026: «no quiero chulear dos veces»): los productos chuleados que aún tienen algo sin caja,
+ * con todo lo que les queda. Así lo chuleado se guarda de una vez; la cantidad se cambia antes de guardar.
+ */
+export function checkedToBox(checkedIds: Iterable<string>, unboxed: Map<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const id of checkedIds) {
+    const left = unboxed.get(id) ?? 0;
+    if (left > 0) out[id] = left;
+  }
+  return out;
+}

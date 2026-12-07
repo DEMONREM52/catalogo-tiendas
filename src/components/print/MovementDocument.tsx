@@ -53,6 +53,14 @@ export type MovementDocProps = {
   items: DocItem[];
   showPrices: boolean;
   showRetail?: boolean;
+  /** Nombres de las columnas de precio (por defecto «P. mayor» y «P. detal»), p. ej. «P2 Cisneros». */
+  priceLabel?: string;
+  retailLabel?: string;
+  /** Línea bajo el encabezado, p. ej. «Precios de SEDE CISNEROS». */
+  subtitle?: string;
+  /** Referencia bajo el nombre y firmas al final (por defecto, sí). */
+  showSku?: boolean;
+  showSignatures?: boolean;
   /** Foto pequeña de cada producto junto al nombre. */
   showImages?: boolean;
   notes?: Array<[string, string]>;
@@ -140,6 +148,8 @@ export function MovementDocument(p: MovementDocProps) {
         ))}
       </section>
 
+      {p.subtitle ? <p style={{ marginTop: 8, fontWeight: 800 }}>{p.subtitle}</p> : null}
+
       <table style={{ marginTop: 12 }}>
         <thead>
           <tr>
@@ -147,8 +157,8 @@ export function MovementDocument(p: MovementDocProps) {
             <th>Producto</th>
             {(p.extraLabels ?? []).map((l) => <th key={l} className="num">{l}</th>)}
             <th className="num">{p.qtyLabel}</th>
-            {p.showPrices ? <th className="num">P. mayor</th> : null}
-            {p.showPrices && p.showRetail && !narrow ? <th className="num">P. detal</th> : null}
+            {p.showPrices ? <th className="num">{p.priceLabel ?? "P. mayor"}</th> : null}
+            {p.showPrices && p.showRetail && !narrow ? <th className="num">{p.retailLabel ?? "P. detal"}</th> : null}
             {p.showPrices ? <th className="num">Subtotal</th> : null}
           </tr>
         </thead>
@@ -165,7 +175,7 @@ export function MovementDocument(p: MovementDocProps) {
                   ) : null}
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 700 }}>{i.name}</div>
-                    {i.sku ? <div className="muted" style={{ fontSize: 10 }}>Ref. {i.sku}</div> : null}
+                    {i.sku && p.showSku !== false ? <div className="muted" style={{ fontSize: 10 }}>Ref. {i.sku}</div> : null}
                   </div>
                 </div>
               </td>
@@ -183,8 +193,8 @@ export function MovementDocument(p: MovementDocProps) {
         <div className="box" style={{ minWidth: narrow ? "100%" : 280 }}>
           <Row k="Referencias" v={String(p.items.length)} />
           <Row k="Unidades" v={units.toLocaleString("es-CO")} />
-          {p.showPrices ? <Row k="Valor a precio por mayor" v={cop(value)} strong /> : null}
-          {p.showPrices && p.showRetail ? <Row k="Valor a precio detal" v={cop(retail)} /> : null}
+          {p.showPrices ? <Row k={p.priceLabel ? `Valor a ${p.priceLabel}` : "Valor a precio por mayor"} v={cop(value)} strong /> : null}
+          {p.showPrices && p.showRetail ? <Row k={p.retailLabel ? `Valor a ${p.retailLabel}` : "Valor a precio detal"} v={cop(retail)} /> : null}
         </div>
       </section>
 
@@ -192,7 +202,7 @@ export function MovementDocument(p: MovementDocProps) {
         <p key={k} style={{ marginTop: 8 }}><b>{k}:</b> {v}</p>
       ))}
 
-      <section style={{ display: "grid", gridTemplateColumns: narrow ? "1fr 1fr" : "repeat(4, 1fr)", gap: 12, marginTop: narrow ? 14 : 26 }}>
+      {p.showSignatures === false ? null : <section style={{ display: "grid", gridTemplateColumns: narrow ? "1fr 1fr" : "repeat(4, 1fr)", gap: 12, marginTop: narrow ? 14 : 26 }}>
         {p.signatures.map((s) => (
           <div key={s.title}>
             <div style={{ height: narrow ? 38 : 56, display: "flex", alignItems: "flex-end" }}>
@@ -206,7 +216,7 @@ export function MovementDocument(p: MovementDocProps) {
             </div>
           </div>
         ))}
-      </section>
+      </section>}
 
       <footer style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 18, borderTop: "1px solid #ccc", paddingTop: 8 }}>
         {qr ? <img src={qr} alt="QR del seguimiento" style={{ height: narrow ? 64 : 76, width: narrow ? 64 : 76 }} /> : null}

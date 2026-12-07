@@ -1,7 +1,7 @@
 // Cajas de un pedido interno: reparto por caja, lo que falta por empacar y la selección.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boxColor, clampSelection, distribution, distributionText, type SrBox } from "../../src/app/dashboard/pedidos/internos/boxes";
+import { boxColor, checkedToBox, clampSelection, distribution, distributionText, fullyBoxed, type SrBox } from "../../src/app/dashboard/pedidos/internos/boxes";
 
 const box = (number: number, items: Array<[string, number]>, status: SrBox["status"] = "open"): SrBox => ({
   id: `b${number}`, number, name: null, color: null, notes: null, fragile: false, weight_kg: null, dims: null, seal: null, status,
@@ -36,4 +36,21 @@ test("color automático por número; el elegido manda", () => {
   assert.notEqual(boxColor({ number: 1, color: null }), boxColor({ number: 2, color: null }));
   assert.equal(boxColor({ number: 11, color: null }), boxColor({ number: 1, color: null }));
   assert.equal(boxColor({ number: 1, color: "#123456" }), "#123456");
+});
+
+test("lo que va completo en cajas se esconde; lo repartido a medias no", () => {
+  const d = distribution([{ id: "A", toSend: 10 }, { id: "B", toSend: 6 }, { id: "C", toSend: 4 }, { id: "Z", toSend: 0 }], [box(1, [["A", 4], ["B", 6]]), box(2, [["A", 6]])]);
+  assert.equal(fullyBoxed(d, "A"), true);
+  assert.equal(fullyBoxed(d, "B"), true);
+  assert.equal(fullyBoxed(d, "C"), false);
+  assert.equal(fullyBoxed(d, "Z"), false, "lo que no se envía (0) no cuenta como «en cajas»");
+  const half = distribution([{ id: "A", toSend: 10 }], [box(1, [["A", 4]])]);
+  assert.equal(fullyBoxed(half, "A"), false);
+});
+
+test("la cajita toma lo chuleado que aún tiene algo sin caja, con todo lo que le queda", () => {
+  const unboxed = new Map([["A", 10], ["B", 0], ["C", 3]]);
+  assert.deepEqual(checkedToBox(["A", "B", "C", "D"], unboxed), { A: 10, C: 3 });
+  assert.deepEqual(checkedToBox([], unboxed), {});
+  assert.deepEqual(checkedToBox(new Set(["B"]), unboxed), {});
 });
