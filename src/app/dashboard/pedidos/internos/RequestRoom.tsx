@@ -362,6 +362,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
     preparing: { to: "pending", what: "Nadie lo queda atendiendo. Cantidades, chulos y cajas se quedan." },
   };
   const revertKey = useRef<string | null>(null);
+  const [printOpen, setPrintOpen] = useState(false);
   async function revertStep() {
     const req = data?.request;
     const info = req ? REVERT_INFO[req.status] : undefined;
@@ -905,9 +906,6 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           {prices ? <> · Valor por mayor <b>{cop(data.items.reduce((s, i) => s + (approved[i.id] ?? i.qty_approved ?? i.qty_requested) * (prices.get(i.product_id)?.price2 ?? 0), 0))}</b></> : null}
         </span>
         <span className="flex flex-wrap gap-1.5">
-          <a href={`/documento/pedido-interno/${r.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold" style={{ borderColor: "var(--t-card-border)" }}>
-            🖨️ Imprimir pedido
-          </a>
           {/* Etiquetas de todo el pedido, con los precios del punto que lo recibe (las cantidades se cambian allá). */}
           <a href={`/dashboard/etiquetas?pedido=${r.id}`} title={`Etiquetas de todos los productos con los precios de ${r.from_name}`}
             className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold text-white" style={{ background: "var(--t-accent)" }}>
@@ -951,13 +949,32 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
         </div>
       ) : null}
 
-      {/* Al final de todo (07/12/2026): la lista completa para imprimir o bajar en Excel, con los precios del punto
-          que se elija (por defecto, el que recibe). Allá se cambia el punto, el precio y las columnas. */}
-      <a href={`/documento/pedido-interno/${r.id}?punto=${r.from_point_id}&precio=2`} target="_blank" rel="noreferrer"
-        className="flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black" style={{ borderColor: "var(--t-accent)", color: "var(--t-accent)" }}
-        title={`Imprimir o descargar la lista con los precios de ${r.from_name} (o de otro punto)`}>
-        🖨️ Imprimir lista · precios de {r.from_name}, de otro punto o generales
-      </a>
+      {/* Un solo botón para imprimir (07/12/2026): se elige de una vez de qué punto son los precios (el que recibe o
+          de donde sale); su nombre sale en la hoja. Allá se cambia el precio 1 a 5, las columnas o se baja en Excel. */}
+      <div className="overflow-hidden rounded-2xl shadow-lg" style={{ background: "var(--t-accent)" }}>
+        <button type="button" onClick={() => setPrintOpen((v) => !v)} aria-expanded={printOpen}
+          className="flex w-full items-center justify-center gap-2 px-4 py-3.5 text-base font-black text-white">
+          🖨️ Imprimir lista <span className="text-xs opacity-80">{printOpen ? "▲" : "▼"}</span>
+        </button>
+        {printOpen ? (
+          <div className="grid gap-1.5 p-2 pt-0 sm:grid-cols-2">
+            {[
+              { id: r.from_point_id, name: r.from_name, tag: "📥 recibe" },
+              { id: r.to_point_id, name: r.to_name, tag: "📤 de donde sale" },
+            ].map((p) => (
+              <a key={p.id} href={`/documento/pedido-interno/${r.id}?punto=${p.id}&precio=2`} target="_blank" rel="noreferrer" onClick={() => setPrintOpen(false)}
+                className="rounded-xl px-3 py-2.5 text-left transition hover:-translate-y-0.5" style={{ background: "var(--t-bg-base)", color: "var(--t-text)" }}>
+                <span className="block text-sm font-black">Precios de {p.name}</span>
+                <span className="block text-[11px] font-semibold" style={{ color: "var(--t-muted)" }}>{p.tag} · el nombre sale en la hoja</span>
+              </a>
+            ))}
+            <a href={`/documento/pedido-interno/${r.id}`} target="_blank" rel="noreferrer" onClick={() => setPrintOpen(false)}
+              className="rounded-xl px-3 py-2 text-center text-xs font-bold text-white underline sm:col-span-2">
+              Otro punto o precios generales
+            </a>
+          </div>
+        ) : null}
+      </div>
 
       {canEditData && REVERT_INFO[r.status] ? (
         <button type="button" disabled={busy} onClick={() => void revertStep()}

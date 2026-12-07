@@ -2030,6 +2030,16 @@ export const RELEASES: Release[] = [
       { icon: "💬", text: "Queda en el chat del pedido" },
     ],
   },
+  {
+    id: 197, date: "2026-12-07", title: "🖨️ Imprimir lista: un solo botón",
+    summary: "En el pedido interno ya hay un solo botón para imprimir, grande y abajo del todo. Al tocarlo eliges si la lista lleva los precios del punto que recibe o los de donde sale; el nombre del punto aparece en la hoja.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "🖨️", text: "Toca «Imprimir lista»" },
+      { icon: "📍", text: "Elige: el que recibe o de donde sale" },
+      { icon: "📄", text: "Sale con el nombre del punto" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
