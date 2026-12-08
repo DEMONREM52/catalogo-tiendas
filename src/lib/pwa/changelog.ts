@@ -2050,6 +2050,16 @@ export const RELEASES: Release[] = [
       { icon: "🔎", text: "Aparecen los productos parecidos" },
     ],
   },
+  {
+    id: 199, date: "2026-12-08", title: "⚡ Pedidos internos: «Llegó» en vivo para todos",
+    summary: "Lo que se escribe en «Llegó» al recibir un pedido interno ya se guarda solo y lo ven todos al instante, con quién lo anotó. No se pierde al recargar ni al cambiar de celular. Al volver a la ventana del pedido se actualiza de una vez.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "✍️", text: "Escribe en «Llegó»" },
+      { icon: "💾", text: "Se guarda solo" },
+      { icon: "👥", text: "Todos lo ven igual, al instante" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

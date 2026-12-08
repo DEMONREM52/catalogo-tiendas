@@ -24,7 +24,8 @@ import { useChatKit } from "@/components/chat/useChatKit";
 import { EmojiButton } from "@/components/chat/EmojiPicker";
 import { MAX_BYTES, clock, kindOf, mediaMeta, prepareImage, uploadChatFile, useRecorder, type Attachment, type Pending } from "./chat-media";
 import { markOwnAction, soundFor } from "@/lib/sounds/notify";
-import { useQtyAutosave } from "./qty-save";
+import { saveCounts, useQtyAutosave, type QtyLine } from "./qty-save";
+import { startPoll } from "@/lib/net/poll";
 import { newKey, useRequestBoxes } from "./BoxesBoard";
 import { distribution, fullyBoxed } from "./boxes";
 import { BoxChips, BoxesPanel, PickBar, PickFab, PickMark, PickQty, BOX_ORANGE, useProductBoxes } from "./ProductBoxes";
@@ -34,6 +35,10 @@ import dynamic from "next/dynamic";
 const EditRequestSheet = dynamic(() => import("./EditRequestSheet").then((m) => m.EditRequestSheet), { ssr: false });
 
 const NO_ITEMS: SrItem[] = [];
+type Counted = Record<string, { qty: number; by: string | null }>;
+const NO_COUNTS: Counted = {};
+/** Último estado visto de cada pedido: el conteo de «Llegó» solo se pide si va en camino. */
+const lastStatusOf = new Map<string, string>();
 import { STOCK_REQUESTS_CHANGED_EVENT, SR_STATUS, SR_STEPS, isOpen, srError, timeAgo, type SrDetail, type SrItem, type SrSignStep, type SrStatus } from "./types";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
 
@@ -138,12 +143,28 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   // Precio por mayor (precio 2) de cada producto, para ver cuánto vale el pedido.
   const prices = useListPrices(data ? data.items.map((i) => i.product_id) : []);
 
+  // Lo contado en «Llegó» (20261364): guardado en la base, igual para todos. Solo se pide mientras va en camino.
+  const [countSt, setCountSt] = useState<{ id: string; map: Counted } | null>(null);
   const load = useCallback(async () => {
     if (!requestId) return;
-    const { data: res, error: err } = await supabaseBrowser().rpc("erp_stock_request_detail", { p_request: requestId });
+    const sb = supabaseBrowser();
+    const countsOf = async () => {
+      const { data: c, error: e } = await sb.rpc("erp_sr_counts", { p_request: requestId });
+      return e || !Array.isArray(c) ? null
+        : Object.fromEntries((c as Array<{ item_id: string; qty: number; counted_by_name: string | null }>).map((x) => [x.item_id, { qty: x.qty, by: x.counted_by_name }])) as Counted;
+    };
+    const known = lastStatusOf.get(requestId) ?? null;
+    const [{ data: res, error: err }, early] = await Promise.all([
+      sb.rpc("erp_stock_request_detail", { p_request: requestId }),
+      known === null || known === "dispatched" ? countsOf() : Promise.resolve(null),
+    ]);
     if (err) return setError(srError(err));
     setError(null);
-    setLoaded({ id: requestId, data: res as SrDetail });
+    const det = res as SrDetail;
+    lastStatusOf.set(requestId, det.request.status);
+    const cmap = det.request.status !== "dispatched" ? null : early ?? (await countsOf());
+    setCountSt({ id: requestId, map: cmap ?? NO_COUNTS });
+    setLoaded({ id: requestId, data: det });
     void supabaseBrowser().rpc("erp_stock_request_read", { p_request: requestId });
     // Sin la migración 20261267 no hay archivos: el chat sigue igual.
     void supabaseBrowser().rpc("erp_stock_request_media", { p_request: requestId }).then(({ data: m, error: e }) => { if (!e && m) setMedia(m as Record<string, Attachment[]>); });
@@ -161,6 +182,19 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
     });
     onChanged();
   });
+
+  // «Llegó» se guarda solo mientras se escribe (como «Enviar»): todos ven lo mismo y no se pierde al recargar.
+  const counted = countSt && countSt.id === requestId ? countSt.map : NO_COUNTS;
+  const countSaver = useCallback((lines: QtyLine[]) => (requestId ? saveCounts(requestId, lines) : Promise.resolve({ ok: true as const })), [requestId]);
+  const countSave = useQtyAutosave(async (saved) => {
+    await load();
+    setReceiving((cur) => {
+      if (!cur) return cur;
+      const next = { ...cur };
+      for (const [k, v] of Object.entries(saved)) if (next[k] === v) delete next[k];
+      return next;
+    });
+  }, countSaver);
 
   // Lo compartido con «Mensajes» (20261273): responder, reacciones, visto, editar, fijar, guardar, @, producto, reenviar y buscar.
   const chatMsgs = (data?.messages ?? []) as ChatMsg[];
@@ -189,7 +223,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
     return () => { alive = false; void supabaseBrowser().removeChannel(ch); void supabaseBrowser().removeChannel(chk); };
   }, [requestId, load]);
 
-  // En vivo: aviso de la conexión única del panel (StockRequestWatcher) y respaldo cada 15 s mientras esté abierto.
+  // En vivo: aviso de la conexión única del panel (StockRequestWatcher): cajas, cantidades, «Llegó», firmas y estado.
   useEffect(() => {
     if (!requestId) return;
     const onChange = (e: Event) => {
@@ -197,13 +231,14 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
       if (!id || id === requestId) void load();
     };
     window.addEventListener(STOCK_REQUESTS_CHANGED_EVENT, onChange);
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 15000);
+    // Respaldo por si se pierde un aviso en vivo: cada 15 s con la pestaña a la vista y, al volver a la ventana, ya.
+    const poll = startPoll(() => void load(), { every: 15_000, minGap: 2_000, firstDelay: null });
     (window as Window & { __remhubOpenRequest?: string | null }).__remhubOpenRequest = requestId;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener(STOCK_REQUESTS_CHANGED_EVENT, onChange);
-      window.clearInterval(timer);
+      poll.stop();
       (window as Window & { __remhubOpenRequest?: string | null }).__remhubOpenRequest = null;
       document.body.style.overflow = prev;
     };
@@ -576,19 +611,44 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
     if (done !== null) void supabaseBrowser().rpc("erp_stock_request_message", { p_request: data.request.id, p_body: `Motivo de la anulación: ${reason}` }).then(() => void load());
   }
 
+  /** Cerrar el conteo. Si ya hay algo anotado (lo ven todos), se pregunta antes de borrarlo. */
+  async function cancelCount() {
+    if (!requestId) return;
+    await countSave.flush();
+    if (Object.keys(counted).length || (receiving && Object.keys(receiving).length)) {
+      const res = await Swal.fire({ ...swal, icon: "warning", title: "¿Borrar lo contado?", text: "Se borra para todos lo que se anotó en «Llegó». Lo chuleado se queda.",
+        showCancelButton: true, confirmButtonText: "Borrar conteo", cancelButtonText: "No", confirmButtonColor: "#dc2626" });
+      if (!res.isConfirmed) return;
+      setBusy(true);
+      const out = await saveCounts(requestId, [], true);
+      setBusy(false);
+      if (!out.ok && !out.missing) {
+        void Swal.fire({ ...swal, icon: "error", title: "No se borró", text: out.error });
+        return;
+      }
+    }
+    setReceiving(null);
+    await load();
+  }
+
   // "Recibió" se firma antes de recibir: sin firma no se confirma.
   const pendingReceive = useRef(false);
   async function receive(signedNow = false) {
-    if (!data || !receiving) return;
+    if (!data || !counting) return;
+    // Lo último que se escribió en «Llegó» se guarda antes de confirmar.
+    if (!(await countSave.flush()) && countSave.state !== "missing") {
+      void Swal.fire({ ...swal, icon: "error", title: "No se guardó lo contado", text: countSave.error ?? "Revisa la conexión y vuelve a intentar." });
+      return;
+    }
     if (!signedNow && !data.signatures?.some((s) => s.step === "received")) {
       pendingReceive.current = true;
       setAutoSign("received");
       void Swal.fire({ ...swal, icon: "info", title: "Primero firma “Recibió”", text: "Escribe tu nombre y firma; al terminar se confirma lo recibido.", timer: 1800, showConfirmButton: false });
       return;
     }
-    const items = data.items.filter((i) => (i.qty_approved ?? 0) > 0).map((i) => ({ product_id: i.product_id, received_qty: receiving[i.id] ?? i.qty_approved ?? 0 }));
-    const missing = data.items.reduce((s, i) => s + Math.max(0, (i.qty_approved ?? 0) - (receiving[i.id] ?? i.qty_approved ?? 0)), 0);
-    const extra = data.items.reduce((s, i) => s + Math.max(0, (receiving[i.id] ?? i.qty_approved ?? 0) - (i.qty_approved ?? 0)), 0);
+    const items = data.items.filter((i) => (i.qty_approved ?? 0) > 0).map((i) => ({ product_id: i.product_id, received_qty: recvQty(i) }));
+    const missing = data.items.reduce((s, i) => s + Math.max(0, (i.qty_approved ?? 0) - recvQty(i)), 0);
+    const extra = data.items.reduce((s, i) => s + Math.max(0, recvQty(i) - (i.qty_approved ?? 0)), 0);
     let notes: string | null = null;
     if (missing > 0 || extra > 0) {
       const res = await Swal.fire({
@@ -619,6 +679,9 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   const canAttend = Boolean(data?.access.attend && r && (r.status === "pending" || r.status === "preparing"));
   const canCancel = Boolean(data?.access.request && r && (r.status === "pending" || r.status === "preparing"));
   const canReceive = Boolean(data?.access.request && r?.status === "dispatched");
+  // Contando «Llegó»: lo abrió esta persona o alguien ya anotó algo (se ve igual en todos los equipos).
+  const counting = canReceive && (receiving !== null || Object.keys(counted).length > 0);
+  const recvQty = (i: SrItem) => receiving?.[i.id] ?? counted[i.id]?.qty ?? i.qty_approved ?? 0;
   const edited = Object.keys(approved).length > 0;
   // Para enviar deben estar firmados "Preparó" y "Revisó".
   // Lista de chequeo: quien despacha chulea lo empacado; quien recibe, lo que llegó. Lo chuleado sube en el orden en que se chuleó.
@@ -675,7 +738,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           ? { key: "sent", label: "🔍 Firmar «Revisó»", sub: showChecklist ? `${doneCount}/${totalItems} empacados` : undefined, color: "#8b5cf6" }
           : { key: "dispatch", label: "🚚 Enviar (va en camino)", color: "#0ea5e9" }
       : canReceive
-        ? receiving
+        ? counting
           ? { key: "receive", label: signedSteps.has("received") ? "✅ Confirmar recibido" : "✅ Firmar y confirmar recibido", sub: showChecklist ? `${doneCount}/${totalItems} contados` : undefined, color: "#16a34a" }
           : { key: "receive-open", label: "📥 Confirmar lo que llegó", sub: showChecklist ? `${doneCount}/${totalItems} contados` : undefined, color: "#16a34a" }
         : r.status === "dispatched" && data.access.attend && !signedSteps.has("delivered")
@@ -856,28 +919,34 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
                     style={{ borderColor: short ? "#f59e0b" : "var(--t-card-border)", background: "var(--t-card-bg)", color: "var(--t-text)" }}
                   />
                 </label>
-              ) : canReceive && receiving ? (
+              ) : counting ? (
                 <label onClick={(e) => e.stopPropagation()} className="text-center text-[10px] font-semibold uppercase" style={{ color: "var(--t-muted)" }}>
                   Llegó
                   <input
                     type="text"
                     inputMode="numeric"
-                    value={receiving[i.id] ?? i.qty_approved ?? 0}
+                    value={recvQty(i)}
                     onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => setReceiving((cur) => ({ ...(cur ?? {}), [i.id]: Math.min(1000000, Math.max(0, Number(e.target.value.replace(/\D/g, "")) || 0)) }))}
+                    onChange={(e) => {
+                      const v = Math.min(1000000, Math.max(0, Number(e.target.value.replace(/\D/g, "")) || 0));
+                      setReceiving((cur) => ({ ...(cur ?? {}), [i.id]: v }));
+                      countSave.queue(i.id, v);
+                    }}
+                    onBlur={() => void countSave.flush()}
                     className="mt-0.5 block h-9 w-16 rounded-lg border text-center text-sm font-black outline-none"
                     style={{
-                      borderColor: (receiving[i.id] ?? i.qty_approved ?? 0) > (i.qty_approved ?? 0) ? "#0ea5e9" : (receiving[i.id] ?? i.qty_approved ?? 0) < (i.qty_approved ?? 0) ? "#f59e0b" : "var(--t-card-border)",
+                      borderColor: recvQty(i) > (i.qty_approved ?? 0) ? "#0ea5e9" : recvQty(i) < (i.qty_approved ?? 0) ? "#f59e0b" : "var(--t-card-border)",
                       background: "var(--t-card-bg)", color: "var(--t-text)",
                     }}
                   />
                   <span className="text-[10px] normal-case">
-                    {(receiving[i.id] ?? i.qty_approved ?? 0) > (i.qty_approved ?? 0)
-                      ? `+${(receiving[i.id] ?? 0) - (i.qty_approved ?? 0)} de más`
-                      : (receiving[i.id] ?? i.qty_approved ?? 0) < (i.qty_approved ?? 0)
-                        ? `faltan ${(i.qty_approved ?? 0) - (receiving[i.id] ?? 0)}`
+                    {recvQty(i) > (i.qty_approved ?? 0)
+                      ? `+${recvQty(i) - (i.qty_approved ?? 0)} de más`
+                      : recvQty(i) < (i.qty_approved ?? 0)
+                        ? `faltan ${(i.qty_approved ?? 0) - recvQty(i)}`
                         : `de ${i.qty_approved ?? 0} enviadas`}
                   </span>
+                  {counted[i.id]?.by ? <span className="block max-w-16 truncate text-[9px] normal-case" title={`Lo anotó ${counted[i.id]?.by}`}>✍️ {counted[i.id]?.by}</span> : null}
                 </label>
               ) : (
                 <span className="text-right text-sm font-black tabular-nums">{i.qty_approved ?? i.qty_requested}<span className="block text-[10px] font-normal" style={{ color: "var(--t-muted)" }}>{i.qty_approved !== null ? "enviar" : "pedido"}</span></span>
@@ -997,8 +1066,8 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           </button>
         ) : null}
         {/* Enviar y confirmar lo recibido van en el botón «👉 Te toca» de abajo (antes estaban repetidos aquí). */}
-        {canReceive && receiving ? (
-          <button type="button" onClick={() => setReceiving(null)} className="rounded-xl border px-4 py-2.5 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>Cancelar conteo</button>
+        {counting ? (
+          <button type="button" disabled={busy} onClick={() => void cancelCount()} className="rounded-xl border px-4 py-2.5 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>Cancelar conteo</button>
         ) : null}
         {canAttend ? (
           <button type="button" disabled={busy} onClick={() => void close("reject")} className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-semibold text-red-400" style={{ borderColor: "color-mix(in oklab, #ef4444 40%, transparent)" }}>
@@ -1016,7 +1085,12 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           </button>
         ) : null}
       </div>
-      {canReceive && receiving ? <p className="text-xs" style={{ color: "var(--t-muted)" }}>Escribe lo que realmente llegó (puede ser menos o más de lo enviado). Si falta, vuelve a {r.to_name}; si llegó de más, se descuenta de {r.to_name}. Si llegó un producto que no venía, toca «📦 Llegó algo más». Todo queda en el chat y el kardex.</p> : null}
+      {counting && (countSave.state === "missing" || countSave.state === "error") ? (
+        <p className="rounded-xl border px-3 py-2 text-xs font-bold" style={{ borderColor: "#f59e0b", color: "#f59e0b" }}>
+          {countSave.state === "missing" ? "⚠️ Falta correr en Supabase la migración 20261364_pedido_conteo_en_vivo.sql: lo que escribes en «Llegó» solo se ve en este equipo." : `⚠️ No se guardó lo contado: ${countSave.error ?? "revisa la conexión"}. Se vuelve a intentar al escribir.`}
+        </p>
+      ) : null}
+      {counting ? <p className="text-xs" style={{ color: "var(--t-muted)" }}>Lo que escribes en «Llegó» se guarda solo y lo ven todos al instante. Escribe lo que realmente llegó (puede ser menos o más de lo enviado). Si falta, vuelve a {r.to_name}; si llegó de más, se descuenta de {r.to_name}. Si llegó un producto que no venía, toca «📦 Llegó algo más». Todo queda en el chat y el kardex.</p> : null}
 
       {/* Barra flotante: el siguiente paso que te toca y, debajo, subir, agregar otro producto o bajar a las firmas. */}
       <div className="pointer-events-none sticky bottom-0 z-20 -mx-1 pb-1 pt-2">
