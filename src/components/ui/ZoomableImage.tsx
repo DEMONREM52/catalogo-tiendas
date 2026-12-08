@@ -60,7 +60,10 @@ function ImageViewer({ layoutId, src, alt, onClose }: { layoutId: string; src: s
 
   return createPortal(
     <motion.div className="fixed inset-0 z-160 flex items-center justify-center p-3 sm:p-8" role="dialog" aria-modal="true" aria-label={alt}
-      initial={{ opacity: 1 }} exit={{ opacity: 1 }}>
+      initial={{ opacity: 1 }} exit={{ opacity: 1 }}
+      // El visor va en un portal, pero React igual pasa sus clics a la fila donde está la miniatura
+      // (en pedidos internos, cerrar o acercar la foto deschuleaba el producto). Aquí se cortan.
+      onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <motion.button type="button" aria-label="Cerrar" className="absolute inset-0 cursor-zoom-out bg-black/80 backdrop-blur-md" onClick={onClose}
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }} />
       <div className="relative z-10 flex max-h-full max-w-full items-center justify-center"
