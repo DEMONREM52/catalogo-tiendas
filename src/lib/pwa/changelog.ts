@@ -2040,6 +2040,16 @@ export const RELEASES: Release[] = [
       { icon: "📄", text: "Sale con el nombre del punto" },
     ],
   },
+  {
+    id: 198, date: "2026-12-08", title: "📋 Pega una imagen en el buscador",
+    summary: "En los buscadores de productos que tienen el botón 📷 (Productos, POS, Inventario, pedidos, etiquetas…) ya puedes copiar una foto o una captura y pegarla con Ctrl+V directo en la casilla de buscar: se abre la búsqueda por foto con esa imagen.",
+    paths: ["/dashboard"],
+    demo: [
+      { icon: "📋", text: "Copia una foto o captura" },
+      { icon: "⌨️", text: "Ctrl+V en el buscador" },
+      { icon: "🔎", text: "Aparecen los productos parecidos" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

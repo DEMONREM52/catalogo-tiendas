@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { registerPasteSearch } from "@/lib/image-search/paste-to-search";
 import { Camera, Loader2, RefreshCw } from "lucide-react";
 import { ProductFinder, type FinderHit, type FinderSource, type FinderMode } from "@/components/product-finder/ProductFinder";
 import { onIndexStatus, refreshIndexStatus, runImageIndex, type IndexStatus } from "@/lib/image-search/indexer";
@@ -33,14 +34,23 @@ export function PhotoSearchButton({
   renderExtra?: (hit: FinderHit) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Imagen pegada (Ctrl+V) en el buscador que tiene este botón al lado: abre y busca con ella.
+  const [pasted, setPasted] = useState<File | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = btnRef.current;
+    if (!el) return;
+    return registerPasteSearch(el, (file) => { setPasted(file); setOpen(true); });
+  }, []);
   return (
     <>
       <button
+        ref={btnRef}
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => { setPasted(null); setOpen(true); }}
         className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition hover:-translate-y-0.5 ${className}`}
         style={{ borderColor: "var(--t-card-border)", color: "var(--t-accent)", ...style }}
-        title="Buscar con una foto o por código"
+        title="Buscar con una foto o por código (o pega una imagen en el buscador)"
         aria-label="Buscar con una foto"
       >
         <Camera size={17} />
@@ -48,8 +58,9 @@ export function PhotoSearchButton({
       </button>
       <ProductFinder
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { setOpen(false); setPasted(null); }}
         source={source}
+        initialFile={pasted}
         title={title}
         subtitle={subtitle}
         pickLabel={pickLabel}

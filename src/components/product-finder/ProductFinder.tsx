@@ -8,6 +8,7 @@ import { embedPhoto, imageSearchSupported, onEmbedProgress, previewDataUrl, warm
 import { deviceProfile, setForcedLite } from "@/lib/image-search/device";
 import { PhotoCamera, cameraInPageSupported } from "./PhotoCamera";
 import { readPhotoText, warmUpOcr } from "@/lib/image-search/ocr";
+import { finderOpened } from "@/lib/image-search/paste-to-search";
 import { DROP_BLOCKED_MSG, dragHasImage, imageFileFrom, imageFromDrop } from "@/lib/image-drop";
 import { searchDelay, useSearchValue } from "@/lib/search-timing";
 import { usePickKeys } from "@/lib/search-keys";
@@ -56,6 +57,8 @@ type Props = {
   storageKey?: string;
   /** Contenido extra en cada resultado (p. ej. existencias). */
   renderExtra?: (hit: FinderHit) => ReactNode;
+  /** Imagen pegada en el buscador de la pantalla (Ctrl+V): se busca apenas abre. */
+  initialFile?: File | null;
 };
 
 type Saved = { mode: FinderMode; q: string; photoHits: FinderHit[] | null; photoUrl: string | null; terms: string[] | null };
@@ -101,10 +104,10 @@ export function ProductFinder(props: Props) {
   );
 }
 
-function FinderSheet({ onClose, source, onPick, title = "Buscar producto", subtitle, pickLabel = "Ver más", initialMode, storageKey, renderExtra }: Props) {
+function FinderSheet({ onClose, source, onPick, title = "Buscar producto", subtitle, pickLabel = "Ver más", initialMode, storageKey, renderExtra, initialFile }: Props) {
   const [saved] = useState(() => readSaved(storageKey));
   const photoOk = Boolean(source.searchPhoto) && imageSearchSupported();
-  const [mode, setMode] = useState<FinderMode>(() => (initialMode === "photo" && photoOk ? "photo" : initialMode ?? (saved?.mode === "photo" && photoOk ? "photo" : "text")));
+  const [mode, setMode] = useState<FinderMode>(() => (initialFile && photoOk ? "photo" : initialMode === "photo" && photoOk ? "photo" : initialMode ?? (saved?.mode === "photo" && photoOk ? "photo" : "text")));
   const [q, setQ] = useState(saved?.q ?? "");
   const typing = useSearchValue(q);
   const [textHits, setTextHits] = useState<FinderHit[] | null>(null);
@@ -189,6 +192,17 @@ function FinderSheet({ onClose, source, onPick, title = "Buscar producto", subti
   useEffect(() => {
     writeSaved(storageKey, { mode, q, photoHits, terms, photoUrl: photoUrl?.startsWith("data:") ? photoUrl : null });
   }, [storageKey, mode, q, photoHits, photoUrl, terms]);
+
+  // Abierta, ella atiende el pegado (no el buscador de la pantalla de atrás).
+  useEffect(() => finderOpened(), []);
+  // Llegó con una imagen pegada en el buscador de la pantalla: se busca de una vez.
+  const firstFile = useRef(initialFile ?? null);
+  useEffect(() => {
+    const file = firstFile.current;
+    firstFile.current = null;
+    if (file && photoOk) void searchByPhoto(file);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Pegar una imagen (Ctrl+V) en cualquier pestaña: cambia a «Foto» y busca.
   useEffect(() => {
