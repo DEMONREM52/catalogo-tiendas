@@ -18,6 +18,8 @@ import { PurchaseHistory } from "./PurchaseHistory";
 import { ExpiryDialog, PurchaseSuggestions, type ExpiryLine } from "./InventoryExtras";
 import { usePurchaseSearch, type PurchaseRow } from "./purchase-search";
 import { MarkupToolbar } from "./MarkupToolbar";
+import { PurchaseDiscountBar } from "./PurchaseDiscountBar";
+import { clampPct, generalDiscountProblem, hasGeneralDiscount, hasLineDiscounts, netUnitCost, purchaseTotals, type GeneralDiscount } from "./purchase-discount";
 import { QuickProductModal } from "./QuickProductModal";
 import { lineFromHit } from "./LineEditor";
 import { usePurchasePricing } from "./purchase-pricing";
@@ -149,6 +151,10 @@ type PurchaseForm = {
   lines: Line[];
   /** Orden de compra que se está recibiendo con esta factura (se asocia al registrar). */
   order?: { id: string; number: number } | null;
+  /** Descuento a toda la factura (20261365). */
+  discount?: GeneralDiscount | null;
+  /** Casilla «Desc. %» en cada producto. */
+  discLines?: boolean;
 };
 
 type Editing = { id: string; number: number };
@@ -335,11 +341,8 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const totals = useMemo(() => {
-    const sub = form.lines.reduce((s, l) => s + l.qty * l.unit_cost, 0);
-    const tax = form.lines.reduce((s, l) => s + (l.qty * l.unit_cost * l.tax_rate) / 100, 0);
-    return { sub, tax, total: sub + tax };
-  }, [form.lines]);
+  // Con descuentos: el subtotal ya es el que queda después de ellos (antes de IVA), como lo guarda la base.
+  const totals = useMemo(() => purchaseTotals(form.lines, form.discount), [form.lines, form.discount]);
 
   function releaseStaged() {
     staged.forEach((f) => f.preview && URL.revokeObjectURL(f.preview));
@@ -375,11 +378,14 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
     }
     setLoadingEdit(row.id);
     const sb = supabaseBrowser();
-    const [{ data: head, error: headError }, { data: items, error: itemsError }] = await Promise.all([
+    const [{ data: head, error: headError }, { data: items, error: itemsError }, discRes, discHead] = await Promise.all([
       sb.from("erp_purchases").select("supplier_id,invoice_ref,invoice_date,payment_type,due_date,notes,checked_by_name,warehouse_id,status").eq("id", row.id).maybeSingle(),
       sb.from("erp_purchase_items").select("product_id,qty,unit_cost,tax_rate,warehouse_id,note,line_no,products(name,sku)").eq("purchase_id", row.id)
         // Si aún no existe la columna de comentarios, se abre igual sin ellos.
         .then((res) => (res.error ? sb.from("erp_purchase_items").select("product_id,qty,unit_cost,tax_rate,warehouse_id,products(name,sku)").eq("purchase_id", row.id) : res)),
+      // Descuentos (20261365): sin la migración vienen con error y el ingreso se abre sin ellos.
+      sb.from("erp_purchase_items").select("product_id,warehouse_id,list_cost,disc_pct").eq("purchase_id", row.id),
+      sb.from("erp_purchases").select("disc_kind,disc_value").eq("id", row.id).maybeSingle(),
     ]);
     setLoadingEdit(null);
     if (headError || itemsError || !head) return void toast("No se pudo abrir el ingreso", "error", errorMessage(headError ?? itemsError));
@@ -387,18 +393,30 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
     type ItemRow = { product_id: string; qty: number; unit_cost: number; tax_rate: number; warehouse_id: string | null; note?: string | null; line_no?: number | null; products: { name: string; sku: string | null } | { name: string; sku: string | null }[] | null };
     // Mismo orden en que se agregaron (los ingresos viejos sin orden quedan como los devuelve la base).
     const ordered = [...((items ?? []) as unknown as ItemRow[])].sort((a, b) => (a.line_no ?? 1e9) - (b.line_no ?? 1e9));
+    type DiscRow = { product_id: string; warehouse_id: string | null; list_cost: number | null; disc_pct: number | null };
+    const discRows = discRes.error ? [] : ((discRes.data ?? []) as DiscRow[]);
+    const discOf = (it: ItemRow) => discRows.find((d) => d.product_id === it.product_id && (d.warehouse_id ?? null) === (it.warehouse_id ?? null));
+    // Solo si las líneas traen su costo de lista: si alguien lo editó sin descuentos, el general no se vuelve a aplicar.
+    const withMeta = discRows.some((d) => d.list_cost !== null && d.list_cost !== undefined);
+    const dh = discHead.error ? null : (discHead.data as { disc_kind: string | null; disc_value: number | null } | null);
+    const general: GeneralDiscount | null = withMeta && dh && (dh.disc_kind === "pct" || dh.disc_kind === "amount") && Number(dh.disc_value) > 0
+      ? { kind: dh.disc_kind, value: Number(dh.disc_value) } : null;
     const lines: Line[] = ordered.map((it) => {
       const product = Array.isArray(it.products) ? it.products[0] : it.products;
+      const d = discOf(it);
+      const list = d?.list_cost !== null && d?.list_cost !== undefined ? Number(d.list_cost) : null;
       return {
         product_id: it.product_id,
         name: product?.name ?? "Producto",
         sku: product?.sku ?? null,
         current: 0,
         qty: Number(it.qty),
-        unit_cost: Number(it.unit_cost),
+        // Con descuento se edita el costo de lista (el de la factura); el real se vuelve a calcular igual.
+        unit_cost: list ?? Number(it.unit_cost),
         tax_rate: Number(it.tax_rate ?? 0),
         warehouse_id: it.warehouse_id ?? head.warehouse_id,
         note: it.note ?? "",
+        ...(list !== null && Number(d?.disc_pct) > 0 ? { disc: Number(d?.disc_pct) } : {}),
       };
     });
     await switchMode({ id: row.id, number: row.number }, {
@@ -411,6 +429,8 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
       dueDate: head.due_date ?? "",
       notes: head.notes ?? "",
       lines,
+      discount: general,
+      discLines: hasLineDiscounts(lines),
     });
     formTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -441,6 +461,12 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
     const valid = f.lines.filter((l) => l.qty > 0);
     if (!valid.length) return void toast("Agrega al menos un producto", "warning");
     if (valid.length < f.lines.length && !(await confirmAction("Hay productos con cantidad 0", "Esos productos no se registrarán. ¿Continuar?", "Continuar"))) return;
+    const discProblem = generalDiscountProblem(valid, f.discount);
+    if (discProblem) return void toast(discProblem, "warning", "Corrige el descuento a toda la factura.");
+    // Costo real de cada producto (con su descuento y el de toda la factura): es el que se registra.
+    const disc = purchaseTotals(valid, f.discount);
+    const realCost = (l: Line) => netUnitCost(l, disc.factor);
+    const anyDisc = hasLineDiscounts(valid) || hasGeneralDiscount(f.discount);
     if (!navigator.onLine) return void toast("Sin conexión a internet", "warning", "Tu ingreso quedó guardado como borrador en este equipo. Regístralo cuando vuelva la conexión.");
     // Productos inactivos a mano («volvió a llegar»): las unidades entran igual; se ofrece activarlos al registrar.
     const off = await inactiveAmong(ctx.storeId, valid.map((l) => l.product_id));
@@ -467,11 +493,11 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
     const lc = await loadLastCosts(ctx.storeId, valid.map((l) => l.product_id), editing?.id ?? null);
     if (lc) {
       const jumps = valid
-        .map((l) => ({ l, pct: costChangePct(l.unit_cost, lc.items[l.product_id]) }))
+        .map((l) => ({ l, pct: costChangePct(realCost(l), lc.items[l.product_id]) }))
         .filter((x): x is { l: Line; pct: number } => x.pct !== null && Math.abs(x.pct) > lc.alertPct);
       if (jumps.length) {
         const list = jumps.slice(0, 6)
-          .map(({ l, pct }) => `${l.name}: ${money(lc.items[l.product_id].unit_cost)} → ${money(l.unit_cost)} (${pct > 0 ? "▲" : "▼"} ${pctText(pct)})`)
+          .map(({ l, pct }) => `${l.name}: ${money(lc.items[l.product_id].unit_cost)} → ${money(realCost(l))} (${pct > 0 ? "▲" : "▼"} ${pctText(pct)})`)
           .join(" · ") + (jumps.length > 6 ? ` · y ${jumps.length - 6} más` : "");
         const title = jumps.length === 1 ? "Un costo cambió mucho" : `${jumps.length} costos cambiaron mucho`;
         if (!(await confirmAction(title, `Frente a la última compra (más del ${lc.alertPct} %): ${list}. ¿Están bien?`, "Sí, están bien"))) return;
@@ -491,7 +517,23 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
       if (actError) return ` ⚠️ Se activaron ${done.length} de ${toActivate.length} productos inactivos (${actError})`;
       return done.length === 1 ? " ✅ El producto inactivo quedó activo." : ` ✅ Se activaron ${done.length} productos que estaban inactivos.`;
     };
-    const items = valid.map((l) => ({ product_id: l.product_id, qty: l.qty, unit_cost: l.unit_cost, tax_rate: l.tax_rate, warehouse_id: l.warehouse_id }));
+    const items = valid.map((l) => ({ product_id: l.product_id, qty: l.qty, unit_cost: realCost(l), tax_rate: l.tax_rate, warehouse_id: l.warehouse_id }));
+    // Costo de lista y % de cada producto + el descuento general: solo para mostrarlos y volver a editarlos (20261365).
+    const saveDiscounts = async (purchaseId: string) => {
+      if (!anyDisc && !editing) return;
+      const { data: dd, error: discError } = await supabaseBrowser().rpc("erp_purchase_set_discounts", {
+        p_purchase: purchaseId,
+        p_general: hasGeneralDiscount(f.discount) ? f.discount : null,
+        p_items: anyDisc ? valid.map((l) => ({ product_id: l.product_id, warehouse_id: l.warehouse_id, list_cost: l.unit_cost, disc_pct: clampPct(l.disc) })) : [],
+      });
+      const r = dd as { ok?: boolean; message?: string } | null;
+      if (!anyDisc) return;
+      if (discError || !r?.ok) {
+        const missing = /erp_purchase_set_discounts|Could not find/i.test(discError?.message ?? "");
+        void toast("El ingreso quedó con el costo con descuento, pero no se guardó el detalle del descuento", "warning",
+          missing ? "Falta correr la migración 20261365_descuentos_ingreso.sql en Supabase." : r?.message ?? errorMessage(discError));
+      }
+    };
     // Orden y comentario de cada producto (se guardan aparte para no tocar el registro del ingreso).
     const notes = valid.map((l) => ({ product_id: l.product_id, warehouse_id: l.warehouse_id, note: (l.note ?? "").trim().toUpperCase() }));
     // Los % de ganancia escritos se guardan en cada producto (los 5 precios); la base recalcula los precios con el nuevo costo.
@@ -553,6 +595,7 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
         return void toast("No se pudieron guardar los cambios", "error", missing ? "Ejecuta en Supabase la migración 20261016_smart_search_purchase_edit_tracking.sql." : errorMessage(error));
       }
       await saveNotes(editing.id);
+      await saveDiscounts(editing.id);
       await saveMarkups();
       await saveCodes();
       const activated = await activateNow();
@@ -592,6 +635,7 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
       return void toast("No se pudo registrar la factura", "error", `${errorMessage(error)} · Tu borrador sigue guardado.`);
     }
     if (purchaseId) await saveNotes(purchaseId as string);
+    if (purchaseId) await saveDiscounts(purchaseId as string);
     if (purchaseId) await saveMarkups();
     if (purchaseId) await saveCodes();
     let orderNote = "";
@@ -623,7 +667,7 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
     clearDraft(draftKey(null));
     setRestored(false);
     // Se conservan proveedor, fecha, forma de pago, bodega y quién revisó para la siguiente factura.
-    setForm((cur) => ({ ...cur, lines: [], invoiceRef: "", notes: "", order: null }));
+    setForm((cur) => ({ ...cur, lines: [], invoiceRef: "", notes: "", order: null, discount: null }));
     if (purchaseId) setLabelsFor({ id: purchaseId as string, number: created?.number ?? null, units: f.lines.reduce((s, l) => s + Math.max(0, Number(l.qty) || 0), 0) });
     if (purchaseId) setExpiryAsk({ purchaseId: purchaseId as string, number: created?.number ?? null, lines: f.lines.filter((l) => l.qty > 0).map((l) => ({ product_id: l.product_id, name: l.name, qty: l.qty, warehouse_id: l.warehouse_id || defaultWh })) });
     if (purchaseId) {
@@ -748,6 +792,8 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
                       // Lo que ya estaba en la lista se conserva; lo de la factura se agrega (o reemplaza ese producto).
                       setForm((cur) => ({
                         ...cur, supplier: x.supplier, invoiceRef: x.invoiceRef, invoiceDate: x.invoiceDate, paymentType: x.paymentType, dueDate: x.dueDate,
+                        // Descuento a toda la factura que trae el XML (los de cada producto ya vienen en su costo).
+                        ...(x.discount ? { discount: { kind: "amount" as const, value: x.discount } } : {}),
                         lines: [...cur.lines.filter((l) => !x.lines.some((n) => n.product_id === l.product_id)), ...x.lines],
                       }));
                       setStaged((cur) => [...cur, x.file]);
@@ -864,7 +910,24 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
                 canEditProducts={canCreateProducts}
                 supplierId={form.supplier || null}
                 editingPurchaseId={editing?.id ?? null}
+                discount={form.discount ?? null}
+                showDisc={Boolean(form.discLines) || hasLineDiscounts(form.lines)}
               />
+              {form.lines.length ? (
+                <PurchaseDiscountBar
+                  lines={form.lines}
+                  discount={form.discount ?? null}
+                  showLines={Boolean(form.discLines)}
+                  onDiscount={(d) => patchForm({ discount: d })}
+                  onShowLines={(on) => {
+                    if (on) return patchForm({ discLines: true });
+                    if (!hasLineDiscounts(form.lines)) return patchForm({ discLines: false });
+                    void confirmAction("¿Quitar los descuentos por producto?", "Se borran los % de descuento que escribiste en cada producto.", "Quitar").then((yes) => {
+                      if (yes) setForm((cur) => ({ ...cur, discLines: false, lines: cur.lines.map((l) => ({ ...l, disc: undefined })) }));
+                    });
+                  }}
+                />
+              ) : null}
               {quickName !== null ? (
                 <QuickProductModal
                   storeId={ctx.storeId}
@@ -886,7 +949,9 @@ export function PurchasesTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
               style={{ borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-bg-base) 86%, transparent)" }}
             >
               <p className="min-w-0 text-sm" style={{ color: "var(--t-muted)" }}>
-                <span className="hidden sm:inline">Subtotal {money(totals.sub)} · IVA {money(totals.tax)} · </span>
+                <span className="hidden sm:inline">
+                  {totals.discount >= 0.5 ? <>Subtotal {money(totals.gross)} · <span style={{ color: "#10b981" }}>Desc. −{money(totals.discount)}</span> · </> : <>Subtotal {money(totals.sub)} · </>}
+                  IVA {money(totals.tax)} · </span>
                 <b className="text-base" style={{ color: "var(--t-text)" }}>Total {money(totals.total)}</b>
                 <span className="ml-2 text-xs">{form.lines.length} prod. · {form.lines.reduce((s, l) => s + l.qty, 0)} und.</span>
               </p>

@@ -14,6 +14,8 @@ type Purchase = {
   payment_type: "cash" | "credit"; due_date: string | null; subtotal: number; tax: number; total: number; notes: string | null;
   created_at: string; created_by_name: string | null; checked_by_name: string | null; received_by_name: string | null;
   supplier_id: string; warehouse_id: string | null;
+  /** Descuento a toda la factura (20261365). */
+  disc_kind?: "pct" | "amount" | null; disc_value?: number | null;
 };
 type Product = {
   name: string; sku: string | null; barcode: string | null; image_url: string | null;
@@ -23,6 +25,9 @@ type Item = {
   id: string; qty: number; unit_cost: number; tax_rate: number; line_total: number | null; warehouse_id: string | null;
   note?: string | null;
   line_no?: number | null;
+  /** Costo antes de descuentos y % del producto (20261365). unit_cost es el costo real. */
+  list_cost?: number | null;
+  disc_pct?: number | null;
   products: Product | Product[] | null;
 };
 type Supplier = { name: string; nit: string | null; contact_name: string | null; phone: string | null; email: string | null; address: string | null };
@@ -68,7 +73,7 @@ async function loadDoc(id: string): Promise<Doc> {
   if (error) throw error;
   if (!purchase) throw new Error("No encontramos este ingreso o no tienes permiso de Compras para verlo.");
 
-  const [{ data: items }, { data: supplier }, { data: whs }, { data: billing }] = await Promise.all([
+  const [{ data: items }, { data: supplier }, { data: whs }, { data: billing }, discItems, discHead] = await Promise.all([
     sb
       .from("erp_purchase_items")
       .select("id,qty,unit_cost,tax_rate,line_total,warehouse_id,note,line_no,products(name,sku,barcode,image_url,price_1,price_2,price_3,price_4,price_5)")
@@ -80,12 +85,21 @@ async function loadDoc(id: string): Promise<Doc> {
     sb.from("erp_suppliers").select("name,nit,contact_name,phone,email,address").eq("id", purchase.supplier_id).maybeSingle(),
     sb.from("erp_warehouses").select("id,name").eq("store_id", purchase.store_id),
     sb.from("billing_settings").select("business_name,nit,address,city,phone,email,logo_url").eq("store_id", purchase.store_id).maybeSingle(),
+    // Descuentos (20261365): sin la migración vienen con error y el comprobante sale igual, sin ellos.
+    sb.from("erp_purchase_items").select("id,list_cost,disc_pct").eq("purchase_id", id),
+    sb.from("erp_purchases").select("disc_kind,disc_value").eq("id", id).maybeSingle(),
   ]);
+  const disc = new Map(((discItems.error ? [] : discItems.data ?? []) as Array<{ id: string; list_cost: number | null; disc_pct: number | null }>).map((d) => [d.id, d]));
+  // El descuento general solo cuenta si las líneas traen su costo de lista (si no, el ingreso se editó sin descuentos).
+  const withDisc = [...disc.values()].some((d) => d.list_cost !== null && d.list_cost !== undefined);
+  const dh = discHead.error ? null : (discHead.data as { disc_kind: "pct" | "amount" | null; disc_value: number | null } | null);
 
   return {
-    purchase: purchase as Purchase,
+    purchase: { ...(purchase as Purchase), disc_kind: withDisc ? dh?.disc_kind ?? null : null, disc_value: withDisc ? dh?.disc_value ?? null : null },
     // Mismo orden en que se agregaron en el ingreso de factura.
-    items: [...((items ?? []) as unknown as Item[])].sort((a, b) => (a.line_no ?? 1e9) - (b.line_no ?? 1e9)),
+    items: [...((items ?? []) as unknown as Item[])]
+      .map((i) => ({ ...i, list_cost: disc.get(i.id)?.list_cost ?? null, disc_pct: disc.get(i.id)?.disc_pct ?? null }))
+      .sort((a, b) => (a.line_no ?? 1e9) - (b.line_no ?? 1e9)),
     supplier: (supplier as Supplier) ?? null,
     warehouses: new Map(((whs ?? []) as Array<{ id: string; name: string }>).map((w) => [w.id, w.name])),
     business: {
@@ -171,6 +185,14 @@ export default function PurchaseReceiptPage() {
   const costTax = Number(p.tax ?? 0);
   const costTotal = Number(p.total ?? costSubtotal + costTax);
   const priceTotal = totals[basis];
+  // Descuentos del proveedor: solo en el comprobante a costo.
+  const listOf = (i: Item) => (i.list_cost !== null && i.list_cost !== undefined ? Number(i.list_cost) : Number(i.unit_cost));
+  const hasDisc = atCost && items.some((i) => i.list_cost !== null && i.list_cost !== undefined);
+  const discCols = hasDisc && items.some((i) => Number(i.disc_pct) > 0);
+  const grossTotal = items.reduce((s, i) => s + Number(i.qty) * listOf(i), 0);
+  const discTotal = Math.max(0, grossTotal - costSubtotal);
+  const generalText = p.disc_kind === "pct" ? `${String(Number(p.disc_value)).replace(".", ",")} % a toda la factura`
+    : p.disc_kind === "amount" ? `${money(p.disc_value)} a toda la factura` : "";
   const cancelled = p.status === "cancelled";
   const cell = "border-b border-slate-400 px-2 py-2 align-middle";
 
@@ -274,7 +296,9 @@ export default function PurchaseReceiptPage() {
                 <th className="px-2 py-2">Código</th>
                 <th className="px-2 py-2">Descripción</th>
                 <th className="px-2 py-2 text-center">Cant.</th>
-                <th className="px-2 py-2 text-right">{current.column}</th>
+                {hasDisc ? <th className="px-2 py-2 text-right">Costo lista</th> : null}
+                {discCols ? <th className="px-2 py-2 text-center">Desc.</th> : null}
+                <th className="px-2 py-2 text-right">{hasDisc ? "Costo real" : current.column}</th>
                 {atCost ? <th className="px-2 py-2 text-center">IVA</th> : null}
                 <th className="px-2 py-2 text-right">Subtotal</th>
               </tr>
@@ -304,6 +328,8 @@ export default function PurchaseReceiptPage() {
                       </span>
                     </td>
                     <td className={`${cell} text-center font-semibold`}>{i.qty}</td>
+                    {hasDisc ? <td className={`${cell} whitespace-nowrap text-right text-slate-600`}>{money(listOf(i))}</td> : null}
+                    {discCols ? <td className={`${cell} text-center`}>{Number(i.disc_pct) > 0 ? `${String(Number(i.disc_pct)).replace(".", ",")}%` : "—"}</td> : null}
                     <td className={`${cell} whitespace-nowrap text-right`}>{value ? money(value) : <span className="text-amber-600">Sin precio</span>}</td>
                     {atCost ? <td className={`${cell} text-center`}>{Number(i.tax_rate) ? `${Number(i.tax_rate)}%` : "—"}</td> : null}
                     <td className={`${cell} whitespace-nowrap text-right font-semibold`}>{money(Number(i.qty) * value)}</td>
@@ -322,7 +348,16 @@ export default function PurchaseReceiptPage() {
           </div>
           {atCost ? (
             <div className="w-full rounded-lg border-2 border-black sm:w-72 print:w-72">
-              <div className="flex justify-between px-3 py-1.5"><span>Subtotal</span><span>{money(costSubtotal)}</span></div>
+              {hasDisc && discTotal >= 0.5 ? (
+                <>
+                  <div className="flex justify-between px-3 py-1.5"><span>Antes de descuentos</span><span>{money(grossTotal)}</span></div>
+                  <div className="flex justify-between border-t border-slate-200 px-3 py-1.5">
+                    <span>Descuentos{generalText ? <span className="block text-[10px] text-slate-500">incluye {generalText}</span> : null}</span>
+                    <span>−{money(discTotal)}</span>
+                  </div>
+                </>
+              ) : null}
+              <div className={`flex justify-between px-3 py-1.5 ${hasDisc && discTotal >= 0.5 ? "border-t border-slate-200" : ""}`}><span>Subtotal</span><span>{money(costSubtotal)}</span></div>
               <div className="flex justify-between border-t border-slate-200 px-3 py-1.5"><span>IVA</span><span>{money(costTax)}</span></div>
               <div className="flex justify-between border-t-2 border-black bg-slate-100 px-3 py-2 text-base font-black text-black">
                 <span>TOTAL</span><span>{money(costTotal)}</span>

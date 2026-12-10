@@ -45,6 +45,12 @@ test("lee la factura sola", () => {
   assert.equal(f.lines[0].description, "ALCOHOL & GEL 700ML");
   assert.deepEqual([f.lines[1].unitCost, f.lines[1].taxRate, f.lines[1].sellerCode], [10000, 0, null]);
   assert.deepEqual([f.subtotal, f.tax, f.total], [100000, 19000, 119000]);
+  assert.equal(f.discount, 0);
+});
+
+test("lee el descuento a toda la factura (AllowanceTotalAmount)", () => {
+  const xml = INVOICE.replace("<cbc:PayableAmount", '<cbc:AllowanceTotalAmount currencyID="COP">5000.00</cbc:AllowanceTotalAmount><cbc:PayableAmount');
+  assert.equal(parseDianInvoice(xml).discount, 5000);
 });
 
 test("lee el AttachedDocument del correo (factura en CDATA)", () => {

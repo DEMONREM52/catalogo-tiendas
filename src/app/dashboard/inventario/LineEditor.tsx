@@ -830,6 +830,8 @@ export type Line = {
   markup?: number | null;
   /** Código con que este proveedor llama al producto (se aprende al registrar: el buscador lo encuentra después). */
   supplier_code?: string;
+  /** Ingresos: % de descuento del proveedor en este producto. unit_cost es el costo ANTES del descuento (purchase-discount.ts). */
+  disc?: number;
 };
 
 export type LastCost = { unit_cost: number; at: string; number: number | null; supplier: string | null };

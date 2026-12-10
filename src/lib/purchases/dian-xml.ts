@@ -28,6 +28,8 @@ export type DianInvoice = {
   buyerNit: string | null;
   lines: DianLine[];
   subtotal: number;
+  /** Descuento a toda la factura (LegalMonetaryTotal/AllowanceTotalAmount). Los de cada línea ya vienen en su valor. */
+  discount: number;
   tax: number;
   total: number;
 };
@@ -179,6 +181,7 @@ export function parseDianInvoice(xml: string): DianInvoice {
     buyerNit: party(kid(inv, "AccountingCustomerParty")).nit || null,
     lines,
     subtotal,
+    discount: num(txt(totals, "AllowanceTotalAmount")),
     tax: num(txt(inv, "TaxTotal", "TaxAmount")) || Math.max(0, total - subtotal),
     total: total || subtotal,
   };

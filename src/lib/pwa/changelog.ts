@@ -2060,6 +2060,16 @@ export const RELEASES: Release[] = [
       { icon: "👥", text: "Todos lo ven igual, al instante" },
     ],
   },
+  {
+    id: 200, date: "2026-12-10", title: "🏷️ Descuentos en la factura de compra",
+    summary: "En el ingreso de factura ya puedes poner el descuento del proveedor: un % en cada producto y otro a toda la factura (en % o en pesos, antes del IVA). El costo que entra al inventario, a la cuenta por pagar y al precio por % es el que queda con descuento. El comprobante muestra el costo de lista y el descuento, y el XML que trae descuento general lo pone solo.",
+    paths: ["/dashboard/inventario"],
+    demo: [
+      { icon: "🏷️", text: "Marca «Por producto» y escribe el %" },
+      { icon: "🧾", text: "O un descuento a toda la factura" },
+      { icon: "📦", text: "Entra el costo con descuento" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

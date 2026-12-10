@@ -15,6 +15,7 @@ import { MoneyInput } from "../MoneyInput";
 import { errorMessage, inputClass, inputStyle, money, toast, type ProductHit, type Warehouse } from "./shared";
 import { basisCost, priceFromMarkup, uniformMarkup, type PurchasePricing } from "./purchase-pricing";
 import { PctInput } from "./PctInput";
+import { afterLineDisc, clampPct, generalFactor, netUnitCost, purchaseTotals, type GeneralDiscount } from "./purchase-discount";
 import { reinsert, undoToast } from "@/lib/ui/undo";
 import type { PickerCategory } from "../products/CategoryPicker";
 import {
@@ -281,7 +282,7 @@ function CostChange({ cost, last, alertPct }: { cost: number; last?: LastCost; a
  *   · Angosta (celular): tarjeta con los campos de a dos.
  *   · Mediana: arriba el producto, el total y la ✕; abajo los campos en una fila, cada uno con su título.
  *   · Ancha: una fila tipo Excel con encabezado.
- * Áreas: p producto · w bodega destino · q cantidad · c costo · t IVA · m % venta · s total · b en bodega · d diferencia · x quitar.
+ * Áreas: p producto · w bodega destino · q cantidad · c costo · e descuento · t IVA · m % venta · s total · b en bodega · d diferencia · x quitar.
  * Las clases van completas (Tailwind solo genera las que lee escritas tal cual).
  */
 const LINE_LAYOUT = {
@@ -294,6 +295,15 @@ const LINE_LAYOUT = {
     total: "flex items-baseline justify-between gap-2 @min-[640px]:block @min-[640px]:text-right @min-[1100px]:pt-2.5",
     remove: "@min-[1100px]:pt-1",
   },
+  // Ingreso con «% venta» y «Desc.» (descuento por producto encendido).
+  priceDisc: {
+    row: "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] [grid-template-areas:'p_p_x'_'w_w_w'_'q_c_c'_'e_t_t'_'m_m_m'_'s_s_s'] @min-[640px]:grid-cols-[minmax(112px,1.2fr)_minmax(64px,0.7fr)_minmax(104px,1fr)_minmax(64px,0.6fr)_minmax(60px,0.6fr)_minmax(112px,1.2fr)_auto] @min-[640px]:[grid-template-areas:'p_p_p_p_p_s_x'_'w_q_c_e_t_m_m'] @min-[1180px]:grid-cols-[minmax(220px,2.2fr)_minmax(140px,1fr)_92px_136px_84px_76px_150px_116px_36px] @min-[1180px]:[grid-template-areas:'p_w_q_c_e_t_m_s_x'] @min-[1180px]:gap-y-0",
+    head: "hidden @min-[1180px]:grid @min-[1180px]:grid-cols-[minmax(220px,2.2fr)_minmax(140px,1fr)_92px_136px_84px_76px_150px_116px_36px]",
+    wideHide: "@min-[1180px]:hidden",
+    showIndex: "hidden @min-[640px]:block",
+    total: "flex items-baseline justify-between gap-2 @min-[640px]:block @min-[640px]:text-right @min-[1180px]:pt-2.5",
+    remove: "@min-[1180px]:pt-1",
+  },
   // Ingreso sin «% venta» (sin permiso de precios).
   purchase: {
     row: "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] [grid-template-areas:'p_p_x'_'w_w_w'_'q_c_c'_'t_s_s'] @min-[640px]:grid-cols-[minmax(140px,1.4fr)_minmax(76px,0.8fr)_minmax(112px,1.1fr)_minmax(68px,0.6fr)_auto] @min-[640px]:[grid-template-areas:'p_p_s_s_x'_'w_q_c_t_t'] @min-[940px]:grid-cols-[minmax(220px,2.4fr)_minmax(140px,1.1fr)_92px_136px_76px_116px_36px] @min-[940px]:[grid-template-areas:'p_w_q_c_t_s_x'] @min-[940px]:gap-y-0",
@@ -302,6 +312,15 @@ const LINE_LAYOUT = {
     showIndex: "hidden @min-[640px]:block",
     total: "text-right @min-[940px]:pt-2.5",
     remove: "@min-[940px]:pt-1",
+  },
+  // Ingreso sin «% venta» y con «Desc.».
+  purchaseDisc: {
+    row: "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] [grid-template-areas:'p_p_x'_'w_w_w'_'q_c_c'_'e_t_t'_'s_s_s'] @min-[640px]:grid-cols-[minmax(130px,1.3fr)_minmax(70px,0.7fr)_minmax(108px,1fr)_minmax(64px,0.6fr)_minmax(64px,0.6fr)_auto] @min-[640px]:[grid-template-areas:'p_p_p_s_s_x'_'w_q_c_e_t_t'] @min-[1020px]:grid-cols-[minmax(220px,2.4fr)_minmax(140px,1.1fr)_92px_136px_84px_76px_116px_36px] @min-[1020px]:[grid-template-areas:'p_w_q_c_e_t_s_x'] @min-[1020px]:gap-y-0",
+    head: "hidden @min-[1020px]:grid @min-[1020px]:grid-cols-[minmax(220px,2.4fr)_minmax(140px,1.1fr)_92px_136px_84px_76px_116px_36px]",
+    wideHide: "@min-[1020px]:hidden",
+    showIndex: "hidden @min-[640px]:block",
+    total: "text-right @min-[1020px]:pt-2.5",
+    remove: "@min-[1020px]:pt-1",
   },
   // Conteo / ajuste.
   adjust: {
@@ -344,7 +363,7 @@ function useActiveStatus(storeId: string, ids: string[], enabled: boolean) {
   return [map, setMap] as const;
 }
 
-type Col = "qty" | "cost" | "tax" | "markup";
+type Col = "qty" | "cost" | "disc" | "tax" | "markup";
 
 export function LineEditor({
   storeId,
@@ -360,7 +379,13 @@ export function LineEditor({
   canEditProducts,
   supplierId,
   editingPurchaseId,
+  discount,
+  showDisc = false,
 }: {
+  /** Ingresos: descuento a toda la factura (baja el costo real de cada producto). */
+  discount?: GeneralDiscount | null;
+  /** Ingresos: casilla «Desc. %» en cada producto. */
+  showDisc?: boolean;
   /** Ingresos: proveedor elegido (para mostrar los códigos que ya se le conocen). */
   supplierId?: string | null;
   /** Ingresos: al editar uno, se compara el costo con la compra anterior a esa. */
@@ -391,7 +416,10 @@ export function LineEditor({
   const [flashId, setFlashId] = useState<string | null>(null);
   const addedQty = Object.fromEntries(lines.map((l) => [l.product_id, l.qty]));
   const withPrice = isPurchase && Boolean(pricing);
-  const cols: Col[] = isPurchase ? (withPrice ? ["qty", "cost", "tax", "markup"] : ["qty", "cost", "tax"]) : ["qty"];
+  const withDisc = isPurchase && showDisc;
+  const cols: Col[] = isPurchase ? ["qty", "cost", ...(withDisc ? ["disc" as const] : []), "tax", ...(withPrice ? ["markup" as const] : [])] : ["qty"];
+  // Costo real de cada producto: con su descuento y el de toda la factura (es el que entra al inventario).
+  const factor = isPurchase ? generalFactor(lines, discount) : 1;
 
   useImperativeHandle(editorRef, () => ({ openPicker: () => setModalOpen(true) }), []);
 
@@ -642,9 +670,9 @@ export function LineEditor({
     };
   }
 
-  const total = lines.reduce((sum, l) => sum + l.qty * l.unit_cost * (1 + l.tax_rate / 100), 0);
+  const sums = purchaseTotals(lines, discount);
   const activeWarehouses = (warehouses ?? []).filter((w) => w.active);
-  const L = withPrice ? LINE_LAYOUT.price : isPurchase ? LINE_LAYOUT.purchase : LINE_LAYOUT.adjust;
+  const L = withPrice ? (withDisc ? LINE_LAYOUT.priceDisc : LINE_LAYOUT.price) : isPurchase ? (withDisc ? LINE_LAYOUT.purchaseDisc : LINE_LAYOUT.purchase) : LINE_LAYOUT.adjust;
   const label = `mb-1 block text-[11px] font-semibold uppercase tracking-wide ${L.wideHide}`;
 
   return (
@@ -711,6 +739,7 @@ export function LineEditor({
             {isPurchase ? <span>Bodega destino</span> : null}
             <span className="text-right">{isPurchase ? "Cantidad" : "Contado"}</span>
             {isPurchase ? <span className="text-right">Costo unit.</span> : <span className="text-right">En bodega</span>}
+            {withDisc ? <span className="text-right" title="% de descuento del proveedor en este producto">Desc.</span> : null}
             {isPurchase ? <span className="text-right">IVA</span> : null}
             {withPrice ? <span className="text-right" title="% de ganancia para los 5 precios">% venta</span> : null}
             <span className="text-right">{isPurchase ? "Total" : "Diferencia"}</span>
@@ -720,6 +749,8 @@ export function LineEditor({
             {lines.map((line, index) => {
               const diff = line.qty - line.current;
               const flash = flashId === line.product_id;
+              const net = isPurchase ? netUnitCost(line, factor) : line.unit_cost;
+              const discounted = isPurchase && line.unit_cost > 0 && Math.abs(net - line.unit_cost) >= 0.005;
               return (
                 <motion.div
                   key={line.product_id}
@@ -821,8 +852,14 @@ export function LineEditor({
                           onValueChange={(v) => patch(index, { unit_cost: v ?? 0 })}
                         />
                       </div>
+                      {discounted ? (
+                        <span className="mt-0.5 block text-right text-[10px] font-bold tabular-nums" style={{ color: "var(--t-accent)" }}
+                          title="Con los descuentos: es el costo que entra al inventario y a la cuenta por pagar">
+                          con desc. {money(net)}
+                        </span>
+                      ) : null}
                       {showCostChange && lastCosts.asked.has(line.product_id) ? (
-                        <CostChange cost={line.unit_cost} last={lastCosts.items[line.product_id]} alertPct={lastCosts.alertPct} />
+                        <CostChange cost={net} last={lastCosts.items[line.product_id]} alertPct={lastCosts.alertPct} />
                       ) : null}
                     </div>
                   ) : (
@@ -831,6 +868,22 @@ export function LineEditor({
                       {line.current}
                     </div>
                   )}
+                  {withDisc ? (
+                    <div className="min-w-0 [grid-area:e]">
+                      <span className={label} style={{ color: "var(--t-muted)" }}>Desc.</span>
+                      <CellNumber
+                        ariaLabel={`Descuento de ${line.name}`}
+                        value={line.disc ?? 0}
+                        decimals
+                        min={0}
+                        max={100}
+                        suffix="%"
+                        inputRef={cellRef(line.product_id, "disc")}
+                        onKeyDown={onCellKey(index, "disc")}
+                        onValue={(v) => patch(index, { disc: clampPct(v) })}
+                      />
+                    </div>
+                  ) : null}
                   {isPurchase ? (
                     <div className="min-w-0 [grid-area:t]">
                       <span className={label} style={{ color: "var(--t-muted)" }}>IVA</span>
@@ -851,7 +904,7 @@ export function LineEditor({
                     <div className="min-w-0 [grid-area:m]">
                       <span className={label} style={{ color: "var(--t-muted)" }} title="% de ganancia para los 5 precios">% venta</span>
                       <MarkupCell
-                        line={line}
+                        line={discounted ? { ...line, unit_cost: net } : line}
                         pricing={pricing}
                         inputRef={cellRef(line.product_id, "markup")}
                         onKeyDown={onCellKey(index, "markup")}
@@ -862,7 +915,12 @@ export function LineEditor({
                   {isPurchase ? (
                     <div className={`min-w-0 [grid-area:s] ${L.total}`}>
                       <span className={label} style={{ color: "var(--t-muted)" }}>Total</span>
-                      <span className="whitespace-nowrap text-sm font-bold tabular-nums">{money(line.qty * line.unit_cost * (1 + line.tax_rate / 100))}</span>
+                      {clampPct(line.disc) > 0 ? (
+                        <span className="mr-1 whitespace-nowrap text-[11px] tabular-nums line-through @min-[640px]:mr-0 @min-[640px]:block" style={{ color: "var(--t-muted)" }}>
+                          {money(line.qty * line.unit_cost * (1 + line.tax_rate / 100))}
+                        </span>
+                      ) : null}
+                      <span className="whitespace-nowrap text-sm font-bold tabular-nums">{money(line.qty * afterLineDisc(line) * (1 + line.tax_rate / 100))}</span>
                     </div>
                   ) : (
                     <div className={`[grid-area:d] ${L.total}`} style={{ color: diff === 0 ? "var(--t-muted)" : diff > 0 ? "#10b981" : "#ef4444", fontWeight: 700 }}>
@@ -900,8 +958,8 @@ export function LineEditor({
 
           {isPurchase ? (
             <p className="text-right text-sm" style={{ color: "var(--t-muted)" }}>
-              {lines.length} producto{lines.length === 1 ? "" : "s"} · {lines.reduce((s, l) => s + l.qty, 0)} und. · Total factura (con IVA){" "}
-              <b className="text-base" style={{ color: "var(--t-text)" }}>{money(total)}</b>
+              {lines.length} producto{lines.length === 1 ? "" : "s"} · {lines.reduce((s, l) => s + l.qty, 0)} und. · {sums.discount >= 0.5 ? <>Antes de descuentos {money(sums.gross)} · <b style={{ color: "#10b981" }}>Descuentos −{money(sums.discount)}</b> · </> : null}Total factura (con IVA){" "}
+              <b className="text-base" style={{ color: "var(--t-text)" }}>{money(sums.total)}</b>
             </p>
           ) : null}
         </div>

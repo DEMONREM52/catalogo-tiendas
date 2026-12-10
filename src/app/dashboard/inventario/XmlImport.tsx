@@ -25,6 +25,8 @@ export type XmlApply = {
   paymentType: "cash" | "credit";
   dueDate: string;
   lines: Line[];
+  /** Descuento en pesos a toda la factura (si el XML lo trae), en proporción a las líneas que se cargaron. */
+  discount?: number;
   file: Staged;
 };
 
@@ -141,6 +143,9 @@ function XmlReview({ storeId, warehouseId, canCreateProducts, inv, match, file, 
         lines.push({ product_id: p.product_id, name: p.name, sku: p.sku, current: p.stock, qty: l.qty, unit_cost: l.unitCost, tax_rate: l.taxRate, warehouse_id: warehouseId });
       });
       const blob = new Blob([xml], { type: "application/xml" });
+      // Descuento a toda la factura: si se dejaron líneas por fuera, solo la parte de las que se cargaron.
+      const loaded = inv.lines.reduce((s, l, i) => s + (!skip[i] && picks[i] ? l.lineTotal : 0), 0);
+      const discount = inv.discount > 0 && inv.subtotal > 0 ? Math.round(inv.discount * Math.min(1, loaded / inv.subtotal) * 100) / 100 : 0;
       onApply({
         supplier,
         invoiceRef: inv.number,
@@ -148,9 +153,11 @@ function XmlReview({ storeId, warehouseId, canCreateProducts, inv, match, file, 
         paymentType: inv.credit ? "credit" : "cash",
         dueDate: inv.credit && inv.dueDate ? inv.dueDate : "",
         lines,
+        discount: discount || undefined,
         file: { id: Math.random().toString(36).slice(2, 10), kind: "invoice", name: `${inv.number || file.name.replace(/\.[^.]+$/, "")}.xml`, blob, mime: "application/xml", preview: URL.createObjectURL(blob), original: file.size },
       });
-      void toast(`Factura ${inv.number} cargada: ${lines.length} producto(s)`, "success", "Revisa cantidades, costos y bodega, y registra como siempre.");
+      void toast(`Factura ${inv.number} cargada: ${lines.length} producto(s)`, "success",
+        `${discount ? `Trae un descuento a toda la factura de ${money(discount)}: quedó en «🏷️ Descuentos». ` : ""}Revisa cantidades, costos y bodega, y registra como siempre.`);
     } catch (err) {
       void toast("No se pudo cargar la factura", "error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -165,7 +172,7 @@ function XmlReview({ storeId, warehouseId, canCreateProducts, inv, match, file, 
           <div className="min-w-0 flex-1">
             <b className="block text-base">📄 Factura {inv.number || "sin número"} · {inv.supplier.name}</b>
             <span className="text-xs" style={{ color: "var(--t-muted)" }}>
-              NIT {inv.supplier.nit}{inv.supplier.dv ? `-${inv.supplier.dv}` : ""} · Fecha {ddmm(inv.issueDate)} · {inv.credit ? `Crédito, vence ${ddmm(inv.dueDate)}` : "Contado"} · {inv.lines.length} línea(s) · Total {money(inv.total)} (IVA {money(inv.tax)})
+              NIT {inv.supplier.nit}{inv.supplier.dv ? `-${inv.supplier.dv}` : ""} · Fecha {ddmm(inv.issueDate)} · {inv.credit ? `Crédito, vence ${ddmm(inv.dueDate)}` : "Contado"} · {inv.lines.length} línea(s){inv.discount > 0 ? ` · Descuento ${money(inv.discount)}` : ""} · Total {money(inv.total)} (IVA {money(inv.tax)})
             </span>
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar">✕</button>
