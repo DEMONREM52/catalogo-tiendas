@@ -9,9 +9,10 @@
 --   4. Ganancia: se borra la del N44 y se calcula la del YH607-3 con la misma regla de la base.
 --   5. Queda en la auditoría a nombre del dueño de la tienda.
 --
--- PRECIO del YH607-3: con v_precio := null usa el precio de la lista (1 a 5) con que se vendió el resto de la remisión
--- (el script la reconoce comparando las otras líneas con los precios de cada producto) y lo muestra en la simulación.
--- Si quieres otro, escríbelo: v_precio := 40000.
+-- PRECIO del YH607-3: escríbelo en v_precio (por ejemplo v_precio := 40000;).
+-- Con v_precio := null el script intenta usar la lista (1 a 5, general o del punto) con que se vendió el resto de la remisión;
+-- si los precios se escribieron a mano (no coinciden con ninguna lista), se detiene y muestra los precios y el costo del YH607-3.
+-- La simulación avisa si el precio queda por debajo del costo.
 --
 -- Revisiones (si una falla, no se guarda nada y sale el motivo):
 --   · REMB-00013 existe una sola vez, está confirmada, vale $4.562.000 y no tiene factura electrónica;
@@ -61,6 +62,13 @@ declare
   v_level     integer;
   v_level_hit integer;
   v_price_src text;
+  v_src       text;
+  v_step      integer;
+  v_dir       text;
+  v_pt_level  integer;
+  v_pt_hit    integer;
+  v_opts      text;
+  v_a_cost    numeric;
   v_sum       numeric;
   v_new_total numeric;
   v_left      integer;
@@ -199,27 +207,64 @@ begin
   end if;
 
   -- 6. Precio del YH607-3
+  --    Sus precios y su costo, para elegir (salen en la simulación y si el script no puede deducir el precio).
+  select 'Precio 1 ' || coalesce(to_char(p.price_1, 'FM$999G999G999'), '—') || ' · Precio 2 ' || coalesce(to_char(p.price_2, 'FM$999G999G999'), '—')
+      || ' · Precio 3 ' || coalesce(to_char(p.price_3, 'FM$999G999G999'), '—') || ' · Precio 4 ' || coalesce(to_char(p.price_4, 'FM$999G999G999'), '—')
+      || ' · Precio 5 ' || coalesce(to_char(p.price_5, 'FM$999G999G999'), '—') || ' · costo ' || coalesce(to_char(p.cost_price, 'FM$999G999G999'), 'sin costo'),
+         p.cost_price
+    into v_opts, v_a_cost
+  from public.products p where p.id = v_a_prod;
+
   if v_precio is null then
-    -- La lista con que se vendió: la que coincide con más líneas de la remisión.
+    -- La lista con que se vendió: la que coincide con más líneas de la remisión,
+    -- con los precios generales (1 a 5) o con los del punto de la venta si ese día tenía reglas de precio.
     select k, count(*) into v_level, v_level_hit
     from public.order_items oi join public.products p on p.id = oi.product_id
     cross join generate_series(1, 5) as k
     where oi.order_id = o.id
       and oi.price = case k when 1 then p.price_1 when 2 then p.price_2 when 3 then p.price_3 when 4 then p.price_4 else p.price_5 end
     group by k order by count(*) desc, k limit 1;
+    v_src := 'general';
+    if to_regclass('public.erp_price_rules') is not null and to_regclass('public.erp_profit_settings') is not null
+       and to_regprocedure('public.erp__rule_for(uuid, uuid, uuid, timestamp with time zone)') is not null
+       and to_regprocedure('public.erp__point_price(public.products, integer, public.erp_price_rules, integer, text)') is not null then
+      select s.rounding_step, s.rounding_dir into v_step, v_dir from public.erp_profit_settings s where s.store_id = o.store_id;
+      v_step := coalesce(v_step, 0);
+      v_dir := coalesce(v_dir, 'nearest');
+      select k, count(*) into v_pt_level, v_pt_hit
+      from public.order_items oi join public.products p on p.id = oi.product_id
+      cross join generate_series(1, 5) as k
+      where oi.order_id = o.id
+        and oi.price = public.erp__point_price(p, k, public.erp__rule_for(o.store_id, v_point, p.id, o.created_at), v_step, v_dir)
+      group by k order by count(*) desc, k limit 1;
+      if coalesce(v_pt_hit, 0) > coalesce(v_level_hit, 0) then
+        v_level := v_pt_level;
+        v_level_hit := v_pt_hit;
+        v_src := 'punto';
+      end if;
+    end if;
     if v_level is null or v_level_hit * 2 < v_lines then
-      raise exception 'No pude reconocer con qué lista de precios se vendió % (coinciden % de % líneas). Escribe el precio en v_precio. No se cambió nada.',
-        v_doc, coalesce(v_level_hit, 0), v_lines;
+      raise exception 'Falta el precio del %: los precios de % no salen de una lista (solo % de % líneas coinciden con Precio 1 a 5), así que se escribieron a mano. Escribe en v_precio a cuánto va (por ejemplo: v_precio := 40000;) y córrelo otra vez. Del % [N.º %]: %. El % iba a %. No se cambió nada.',
+        v_agregar_ref, v_doc, coalesce(v_level_hit, 0), v_lines, v_a_name, coalesce(v_a_no::text, '?'), v_opts, v_quitar_ref, to_char(v_q_price, 'FM$999G999G999');
     end if;
-    select case v_level when 1 then price_1 when 2 then price_2 when 3 then price_3 when 4 then price_4 else price_5 end
-      into v_precio from public.products where id = v_a_prod;
+    if v_src = 'punto' then
+      select public.erp__point_price(p, v_level, public.erp__rule_for(o.store_id, v_point, p.id, o.created_at), v_step, v_dir)
+        into v_precio from public.products p where p.id = v_a_prod;
+    else
+      select case v_level when 1 then price_1 when 2 then price_2 when 3 then price_3 when 4 then price_4 else price_5 end
+        into v_precio from public.products where id = v_a_prod;
+    end if;
     if coalesce(v_precio, 0) <= 0 then
-      raise exception '«%» no tiene Precio %. Escribe el precio en v_precio. No se cambió nada.', v_a_name, v_level;
+      raise exception '«%» no tiene Precio %. Escribe el precio en v_precio. Sus precios: %. No se cambió nada.', v_a_name, v_level, v_opts;
     end if;
-    v_price_src := 'Precio ' || v_level || ' (con esa lista se vendieron ' || v_level_hit || ' de ' || v_lines || ' líneas)';
+    v_price_src := 'Precio ' || v_level || case when v_src = 'punto' then ' del punto' else '' end
+                   || ' (con esa lista se vendieron ' || v_level_hit || ' de ' || v_lines || ' líneas)';
   else
     if v_precio <= 0 then raise exception 'v_precio debe ser mayor que 0.'; end if;
     v_price_src := 'escrito en v_precio';
+  end if;
+  if v_a_cost is not null and v_a_cost > 0 and v_precio < v_a_cost then
+    v_price_src := v_price_src || ' · ¡OJO: por debajo del costo ' || to_char(v_a_cost, 'FM$999G999G999') || '!';
   end if;
   v_new_total := o.total - v_q_qty * v_q_price + v_agregar_qty * v_precio;
 
@@ -323,8 +368,8 @@ begin
     to_char(o.total, 'FM$999G999G999'), to_char(v_new_total, 'FM$999G999G999'), v_before, v_after, v_fin->>'unit_cost';
 
   if not v_aplicar then
-    raise exception 'SIMULACIÓN OK (no se guardó nada): % · quita % × % · agrega % × % [N.º %] a % (%) · total % → % · cartera %. Si está bien, cambia v_aplicar a true y córrelo otra vez.',
-      v_doc, v_q_qty, v_q_name, v_agregar_qty, v_a_name, coalesce(v_a_no::text, '?'), to_char(v_precio, 'FM$999G999G999'), v_price_src,
+    raise exception 'SIMULACIÓN OK (no se guardó nada): % · quita % × % · agrega % × % [N.º %] a % (%) · sus precios: % · total % → % · cartera %. Si está bien, cambia v_aplicar a true y córrelo otra vez.',
+      v_doc, v_q_qty, v_q_name, v_agregar_qty, v_a_name, coalesce(v_a_no::text, '?'), to_char(v_precio, 'FM$999G999G999'), v_price_src, v_opts,
       to_char(o.total, 'FM$999G999G999'), to_char(v_new_total, 'FM$999G999G999'), v_after;
   end if;
 end $$;
