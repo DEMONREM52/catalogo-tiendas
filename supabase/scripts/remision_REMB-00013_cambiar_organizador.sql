@@ -1,6 +1,6 @@
 -- Corrige la remisión REMB-00013 (Bodega principal → Jeferson porras, a crédito, 02/12/2026, total $4.562.000):
 --   QUITA   8 × ORGANIZADOR DE 4 NIVELES N44 a $40.000 = $320.000
---   AGREGA 10 × ORGANIZADORES DE BAÑO YH607-3 al precio que se dice abajo
+--   AGREGA 10 × ORGANIZADORES DE BAÑO YH607-3 a $40.000 = $400.000   → total nuevo $4.642.000
 --
 -- Queda como si la remisión se hubiera hecho así desde el principio:
 --   1. El documento: sale la línea del N44 y entra la del YH607-3 (ventas, informes y liquidaciones lo cuentan así).
@@ -39,7 +39,7 @@ declare
   v_quitar_precio  numeric := 40000;
   v_agregar_ref    text    := 'YH607-3';  -- ORGANIZADORES DE BAÑO YH607-3
   v_agregar_qty    integer := 10;
-  v_precio         numeric := null;       -- null = precio de la lista con que se vendió la remisión
+  v_precio         numeric := 40000;      -- elegido: igual que el N44 (es su costo, ganancia $0); null = precio de la lista con que se vendió
   v_usar           integer := null;       -- N.º interno del YH607-3 si el script no lo encuentra o encuentra varios
 
   o           public.orders;
