@@ -11,6 +11,11 @@
 --     «COMPUTADOR PORTATIL GRANDE BT-275ES».
 --   Por eso quedan 55 referencias. Todo lo demás es una línea por referencia, aunque compartan una parte del código
 --   (16 y 20 JD188927; 13 y 15 JH-46B-2; 21 y 23 DS-211; 29 y 56 CH26504): el código completo es distinto.
+--   · con lo que mostró parecidos_LATODERA_COT13614.sql (ya puesto abajo en v_usar / v_renombrar):
+--       línea 4  1234-8L      → N.º 1939 (inactivo): se reactiva y se llama «COCINA CAJA X51 PCS 1234-8L»;
+--       línea 10 008-917A-LOC → N.º 1936 (inactivo): se reactiva y se llama «LONCHERA TOCADOR 008-917A-LOC»;
+--       línea 33 M-635-JUG    → N.º 1627: le suma las 15 und. y conserva su nombre;
+--     el proveedor «LA TODERA» ya existe (sin NIT): se usa ese. Las otras 52 se crean nuevas.
 --
 -- Cómo usarlo:
 --   0. Corre primero parecidos_LATODERA_COT13614.sql (solo lectura): muestra en una tabla qué se parece a qué.
@@ -43,9 +48,14 @@ do $$
 declare
   -- ---------------------------------------------------------- parámetros
   v_aplicar              boolean := false;            -- ← false = simulación · true = REGISTRAR DE VERDAD
-  v_usar                 jsonb   := '{}';             -- es el MISMO producto: '{"REFERENCIA": N.º interno}', p. ej. '{"16916A-LOC": 1532, "CH21085": 1610}'
+  -- Decisiones del 15/12/2026 con lo que mostró parecidos_LATODERA_COT13614.sql:
+  --   1234-8L      → N.º 1939 «COCINA DE JUGUETE GRANDE 51 PIEZAS 1234 8L SY 72» (inactivo): se reactiva y se renombra;
+  --   008-917A-LOC → N.º 1936 «MALETÍN COSMETIQUERA INFANTIL 917A» (inactivo): se reactiva y se renombra;
+  --   M-635-JUG    → N.º 1627 «JUEGO DE MAQUILLAJE TIPO MALETIN INFANTIL M 635»: suma unidades, conserva su nombre.
+  v_usar                 jsonb   := '{"1234-8L": 1939, "008-917A-LOC": 1936, "M-635-JUG": 1627}';  -- es el MISMO producto: referencia → N.º interno
   v_crear_nuevos         text[]  := '{}';             -- es OTRO (se crea nuevo aunque se parezca), p. ej. '{K1704A*CH27009, 73500}'
-  v_reactivar_inactivos  boolean := false;            -- true = si uno de v_usar está inactivo, se reactiva
+  v_reactivar_inactivos  boolean := true;             -- true = si uno de v_usar está inactivo, se reactiva (1939 y 1936)
+  v_renombrar            text[]  := '{1234-8L, 008-917A-LOC}';  -- de v_usar: cambiarles el nombre a «DESCRIPCIÓN CÓDIGO»
   v_pct_nuevos           numeric := 25;               -- % de ganancia de los nuevos (pedido: subirle un 25 %)
   v_pct_existentes       numeric := 25;               -- % de los que ya existían · null = conservan el suyo
   v_proveedor_id         uuid    := null;             -- solo si avisa de proveedores parecidos y ES uno de ellos: su id
@@ -68,7 +78,7 @@ declare
   v_auto boolean; v_def_pct numeric; v_pn numeric; v_step integer; v_dir text; v_basis text;
   v_n integer; v_q bigint; v_t numeric; v_prob text[] := '{}'; v_aviso text[] := '{}';
   r record; pr record; pu record; v_id uuid; v_val text; v_key text; v_lista text; v_parecidos jsonb;
-  v_ids jsonb := '{}'; v_nuevo jsonb := '{}'; v_elegido jsonb := '{}'; v_inactive jsonb := '{}'; v_before jsonb := '{}';
+  v_ids jsonb := '{}'; v_nuevo jsonb := '{}'; v_elegido jsonb := '{}'; v_inactive jsonb := '{}'; v_before jsonb := '{}'; v_renombra jsonb := '{}';
   v_items jsonb := '[]'; v_codes jsonb := '[]'; v_res jsonb; v_purchase uuid; v_base numeric; v_exp numeric; v_lvl integer;
   v_mk numeric; v_price numeric; v_resumen text[] := '{}'; v_created integer := 0; v_reused integer := 0; v_reactivated integer := 0;
   v_fmt text;
@@ -152,10 +162,10 @@ begin
     raise exception 'Los %% de ganancia deben estar entre 0 y 1000.';
   end if;
   if jsonb_typeof(v_usar) <> 'object' then raise exception 'v_usar debe ser así: ''{"16916A-LOC": 1532}'' (referencia → N.º interno).'; end if;
-  for v_key in select key from jsonb_each(v_usar) union all select x from unnest(v_crear_nuevos) x loop
+  for v_key in select key from jsonb_each(v_usar) union all select x from unnest(v_crear_nuevos) x union all select x from unnest(v_renombrar) x loop
     if not exists (select 1 from jsonb_array_elements(v_rows) x
                    where regexp_replace(upper(x->>'ref'), '[^A-Z0-9]', '', 'g') = regexp_replace(upper(v_key), '[^A-Z0-9]', '', 'g')) then
-      v_prob := v_prob || ('«' || v_key || '» (en v_usar o v_crear_nuevos) no es una referencia de la cotización.');
+      v_prob := v_prob || ('«' || v_key || '» (en v_usar, v_crear_nuevos o v_renombrar) no es una referencia de la cotización.');
     end if;
   end loop;
 
@@ -357,6 +367,18 @@ begin
   if v_lista is not null then
     v_prob := v_prob || ('Dos líneas caen en el mismo producto: ' || v_lista || '. Revisa v_usar.');
   end if;
+  -- Renombrar: solo productos que ya existían (v_usar), y sin repetir el nombre de otro producto.
+  for r in select (x->>'linea')::integer as linea, x->>'ref' as ref, upper(btrim((x->>'descripcion') || ' ' || (x->>'ref'))) as nuevo
+           from jsonb_array_elements(v_rows) x
+           where exists (select 1 from unnest(v_renombrar) z where regexp_replace(upper(z), '[^A-Z0-9]', '', 'g') = regexp_replace(upper(x->>'ref'), '[^A-Z0-9]', '', 'g')) loop
+    if not (v_ids ? r.linea::text) then
+      v_prob := v_prob || (r.ref || ': está en v_renombrar pero no en v_usar (solo se renombra un producto que ya existe).');
+    elsif exists (select 1 from public.products o where o.store_id = v_store and upper(btrim(o.name)) = r.nuevo and o.id <> (v_ids->>(r.linea::text))::uuid) then
+      v_prob := v_prob || (r.ref || ': ya hay otro producto llamado «' || r.nuevo || '»; no se puede renombrar con ese nombre.');
+    else
+      v_renombra := v_renombra || jsonb_build_object(r.linea::text, r.nuevo);
+    end if;
+  end loop;
   if array_length(v_prob, 1) > 0 then
     select count(*), string_agg(x->>'papel' || ' ' || (x->>'ref'), ', ' order by (x->>'linea')::integer) into v_n, v_lista
     from jsonb_array_elements(v_rows) x where v_nuevo ? (x->>'linea');
@@ -375,7 +397,8 @@ begin
       'total', coalesce(pr.stock, 0),
       'bodega', coalesce((select qty from public.erp_stock_levels where warehouse_id = v_wh and product_id = r.id), 0),
       'prices', jsonb_build_array(pr.price_1, pr.price_2, pr.price_3, pr.price_4, pr.price_5),
-      'markups', jsonb_build_array(pr.markup_1, pr.markup_2, pr.markup_3, pr.markup_4, pr.markup_5)));
+      'markups', jsonb_build_array(pr.markup_1, pr.markup_2, pr.markup_3, pr.markup_4, pr.markup_5),
+      'name', pr.name, 'active', coalesce(pr.active, true)));
   end loop;
 
   -- 7. Actuar como el dueño (igual que si lo hiciera desde la app, con sus permisos y su auditoría).
@@ -402,6 +425,9 @@ begin
       if v_inactive ? r.linea::text then
         update public.products set active = true, updated_at = now() where id = v_id and store_id = v_store;
         v_reactivated := v_reactivated + 1;
+      end if;
+      if v_renombra ? r.linea::text then
+        update public.products set name = v_renombra->>(r.linea::text), updated_at = now() where id = v_id and store_id = v_store;
       end if;
     else
       -- Igual que Productos → Crear: costo y precios en 0 (los pone el ingreso) y el % ya puesto.
@@ -510,6 +536,10 @@ begin
       raise exception '%: la bodega no sumó % unidades.', r.ref, r.cantidad;
     end if;
     if coalesce(pr.last_cost, 0) <> r.costo then raise exception '%: último costo % (esperado %).', r.ref, pr.last_cost, r.costo; end if;
+    if v_renombra ? r.linea::text and pr.name is distinct from v_renombra->>(r.linea::text) then
+      raise exception '%: el nombre quedó «%» (esperado «%»).', r.ref, pr.name, v_renombra->>(r.linea::text);
+    end if;
+    if v_inactive ? r.linea::text and not coalesce(pr.active, false) then raise exception '%: no quedó activo.', r.ref; end if;
     if v_nuevo ? r.linea::text or v_pct_existentes is not null then
       v_mk := case when v_nuevo ? r.linea::text then v_pn else v_pct_existentes end;
       if (pr.markup_1, pr.markup_2, pr.markup_3, pr.markup_4, pr.markup_5) is distinct from (v_mk, v_mk, v_mk, v_mk, v_mk) then
@@ -536,17 +566,22 @@ begin
       case when v_nuevo ? r.linea::text then 'NUEVO' else 'YA EXISTÍA' end,
       pr.name, coalesce(pr.product_no::text, '—'), coalesce(pr.sku, '—'), r.cantidad,
       replace(to_char(r.costo, 'FM999,999,999'), ',', '.'),
-      case when pr.markup_1 is null then 'sin %' else trim(to_char(pr.markup_1, 'FM9990.##'), '.') || ' %' end,
+      case when pr.markup_1 is null then 'sin %' else trim(to_char(pr.markup_1, 'FM9990.99'), '.') || ' %' end,
       replace(to_char(pr.price_1, 'FM999,999,999'), ',', '.'),
       case when v_nuevo ? r.linea::text then ''
            else ' (antes $' || replace(to_char((v_before #>> array[r.linea::text, 'prices', '0'])::numeric, 'FM999,999,999'), ',', '.')
-                || coalesce(' con ' || trim(to_char((v_before #>> array[r.linea::text, 'markups', '0'])::numeric, 'FM9990.##'), '.') || ' %', '')
-                || '; existencias ' || (v_before #>> array[r.linea::text, 'total']) || ' → ' || coalesce(pr.stock, 0) || ')' end);
+                || coalesce(' con ' || trim(to_char((v_before #>> array[r.linea::text, 'markups', '0'])::numeric, 'FM9990.99'), '.') || ' %', '')
+                || '; existencias ' || (v_before #>> array[r.linea::text, 'total']) || ' → ' || coalesce(pr.stock, 0)
+                || case when v_inactive ? r.linea::text then '; REACTIVADO' else '' end
+                || case when v_renombra ? r.linea::text then '; RENOMBRADO, antes «' || (v_before #>> array[r.linea::text, 'name']) || '»' else '' end
+                || ')' end);
   end loop;
 
   v_fmt := format('Ingreso #%s · %s de %s%s · %s líneas del papel en %s referencias (%s nuevas, %s ya existían%s) · %s und. a %s · $%s DE CONTADO (sin cuenta por pagar) · %s códigos del proveedor guardados',
     pu.number, v_documento, (select name from public.erp_suppliers where id = v_sup), case when v_sup_new then ' (proveedor NUEVO)' else '' end,
-    v_lineas_papel, v_lineas_esperadas, v_created, v_reused, case when v_reactivated > 0 then ', ' || v_reactivated || ' reactivadas' else '' end,
+    v_lineas_papel, v_lineas_esperadas, v_created, v_reused,
+    case when v_reactivated > 0 then ', ' || v_reactivated || ' reactivados' else '' end
+      || case when (select count(*) from jsonb_object_keys(v_renombra)) > 0 then ', ' || (select count(*) from jsonb_object_keys(v_renombra)) || ' renombrados' else '' end,
     replace(to_char(v_unidades_esperadas, 'FM999,999'), ',', '.'), v_wh_name, replace(to_char(v_total_esperado, 'FM999,999,999'), ',', '.'),
     jsonb_array_length(v_codes))
     || E'\n' || array_to_string(v_resumen, E'\n')
