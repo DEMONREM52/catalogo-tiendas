@@ -2081,6 +2081,16 @@ export const RELEASES: Release[] = [
       { icon: "↩️", text: "«Deshacer anulación»: vuelve a «En camino»" },
     ],
   },
+  {
+    id: 202, date: "2026-12-18", title: "🖨️ La lista de cajas ya no deja hojas en blanco",
+    summary: "Al imprimir la lista de empaque por cajas (o lo que va sin caja, o el consolidado), una caja larga empieza justo debajo del encabezado y sigue en la hoja siguiente, con los títulos de columna repetidos. Antes la mandaba entera a la otra hoja y la primera salía casi en blanco. Las cajas cortas siguen sin partirse, y el título de una caja nunca queda solo al final de una hoja.",
+    paths: ["/dashboard/pedidos"],
+    demo: [
+      { icon: "📦", text: "Abre el pedido y toca imprimir cajas" },
+      { icon: "🖨️", text: "La primera caja sale en la hoja 1" },
+      { icon: "📄", text: "Si no cabe, sigue en la hoja 2" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

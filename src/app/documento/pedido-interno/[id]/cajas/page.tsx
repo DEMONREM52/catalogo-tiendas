@@ -153,7 +153,15 @@ function BoxesPrint() {
     th, td { text-align: left; padding: ${pos ? "1.5px 0" : "4px 6px"}; vertical-align: middle; }
     ${pos ? "td.n, th.n { text-align: right; white-space: nowrap; font-weight: 800; }" : "th { background: #f1f5f9; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; } td { border-bottom: 1px solid #e2e8f0; } td.n, th.n { text-align: right; font-weight: 800; white-space: nowrap; }"}
     .hr { border-top: 1px dashed #000; margin: 4px 0; }
-    .box { break-inside: avoid; margin-top: ${pos ? "6px" : "14px"}; ${pos ? "" : "border: 1.5px solid #000; border-radius: 6px; overflow: hidden;"} }
+    /* Una caja corta no se parte; una larga empieza donde va y sigue en la otra hoja (si no, el navegador la manda
+       entera a la hoja siguiente y deja la primera en blanco). El encabezado de la caja va siempre con sus primeras
+       líneas, ninguna línea se corta y los títulos de la tabla se repiten en cada hoja. */
+    .box { margin-top: ${pos ? "6px" : "14px"}; ${pos ? "" : "border: 1.5px solid #000; border-radius: 6px; overflow: hidden;"} }
+    .box.keep { break-inside: avoid; }
+    .boxtop { break-inside: avoid; break-after: avoid; }
+    tbody.lead { break-inside: avoid; break-before: avoid; }
+    tr { break-inside: avoid; }
+    thead { display: table-header-group; }
     .boxhead { display: flex; align-items: center; gap: 8px; background: #000; color: #fff; padding: ${pos ? "3px 4px" : "6px 10px"}; font-weight: 900; }
     .chk { display: inline-block; width: 12px; height: 12px; border: 1.5px solid #000; border-radius: 2px; }
     .page-break { break-after: page; }
@@ -185,40 +193,48 @@ function BoxesPrint() {
     </div>
   );
 
-  const rows = (list: Array<{ it: SrItem; qty: number; extra?: string }>) => (
-    <table>
-      {!pos ? <thead><tr>{photos ? <th style={{ width: 40 }} /> : null}<th>Producto</th><th>Ref.</th><th className="n">Cant.</th><th style={{ width: 28 }}>✓</th></tr></thead> : null}
-      <tbody>
-        {list.map(({ it, qty, extra }) => (
-          <tr key={it.id}>
-            {photos ? <td>{it.image_url ? <img src={it.image_url} alt="" loading="lazy" style={{ width: 34, height: 34, objectFit: "cover", borderRadius: 4 }} /> : null}</td> : null}
-            <td style={{ fontWeight: 700 }}>{it.name}{pos && it.sku ? <div style={{ fontWeight: 400 }}>Ref. {it.sku}</div> : null}{extra ? <div style={{ fontWeight: 400, fontSize: "0.9em" }}>{extra}</div> : null}</td>
-            {!pos ? <td>{it.sku ?? ""}</td> : null}
-            <td className="n" style={{ fontSize: pos ? "1.15em" : undefined }}>{qty}</td>
-            {!pos ? <td><span className="chk" /></td> : null}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  // Las primeras líneas van juntas con el encabezado de la caja (nunca queda el título solo al final de una hoja).
+  const LEAD = 3;
+  const rows = (list: Array<{ it: SrItem; qty: number; extra?: string }>) => {
+    const row = ({ it, qty, extra }: { it: SrItem; qty: number; extra?: string }) => (
+      <tr key={it.id}>
+        {photos ? <td>{it.image_url ? <img src={it.image_url} alt="" loading="lazy" style={{ width: 34, height: 34, objectFit: "cover", borderRadius: 4 }} /> : null}</td> : null}
+        <td style={{ fontWeight: 700 }}>{it.name}{pos && it.sku ? <div style={{ fontWeight: 400 }}>Ref. {it.sku}</div> : null}{extra ? <div style={{ fontWeight: 400, fontSize: "0.9em" }}>{extra}</div> : null}</td>
+        {!pos ? <td>{it.sku ?? ""}</td> : null}
+        <td className="n" style={{ fontSize: pos ? "1.15em" : undefined }}>{qty}</td>
+        {!pos ? <td><span className="chk" /></td> : null}
+      </tr>
+    );
+    return (
+      <table>
+        {!pos ? <thead><tr>{photos ? <th style={{ width: 40 }} /> : null}<th>Producto</th><th>Ref.</th><th className="n">Cant.</th><th style={{ width: 28 }}>✓</th></tr></thead> : null}
+        <tbody className="lead">{list.slice(0, LEAD).map(row)}</tbody>
+        {list.length > LEAD ? <tbody>{list.slice(LEAD).map(row)}</tbody> : null}
+      </table>
+    );
+  };
+  // Cuántas líneas caben en más o menos un tercio de hoja carta: hasta ahí la caja no se parte.
+  const keep = (n: number) => (n <= (photos ? 6 : 12) ? " keep" : "");
 
   const boxBlock = (b: SrBox, i: number, arr: SrBox[]) => {
     const list = b.items.map((x) => ({ it: items.get(x.item_id)!, qty: x.qty })).filter((x) => x.it);
     return (
-      <div key={b.id} className={`box ${pagePerBox && i < arr.length - 1 ? "page-break" : ""}`}>
-        <div className="boxhead">
-          <span style={{ fontSize: pos ? 14 : 18 }}>CAJA {b.number} de {totalBoxes}</span>
-          {b.name ? <span style={{ fontWeight: 700 }}>· {b.name}</span> : null}
-          <span style={{ marginLeft: "auto", fontWeight: 700 }}>{b.items.length} ref. · {boxUnits(b)} und.</span>
-        </div>
-        <div style={{ padding: pos ? "2px 0" : "6px 10px", display: "flex", gap: 8, alignItems: "flex-start" }}>
-          <div style={{ flex: 1, minWidth: 0, fontSize: "0.92em" }}>
-            {b.fragile ? <b>⚠️ FRÁGIL · </b> : null}
-            {b.status === "closed" ? `Cerrada por ${b.closed_by_name ?? "—"} ${dt(b.closed_at)}` : `Abierta · armó ${b.created_by_name ?? "—"}`}
-            {b.seal ? ` · Sello ${b.seal}` : ""}{b.weight_kg != null ? ` · ${String(b.weight_kg).replace(".", ",")} kg` : ""}{b.dims ? ` · ${b.dims}` : ""}
-            {b.notes ? <div>📝 {b.notes}</div> : null}
+      <div key={b.id} className={`box${keep(list.length)}${pagePerBox && i < arr.length - 1 ? " page-break" : ""}`}>
+        <div className="boxtop">
+          <div className="boxhead">
+            <span style={{ fontSize: pos ? 14 : 18 }}>CAJA {b.number} de {totalBoxes}</span>
+            {b.name ? <span style={{ fontWeight: 700 }}>· {b.name}</span> : null}
+            <span style={{ marginLeft: "auto", fontWeight: 700 }}>{b.items.length} ref. · {boxUnits(b)} und.</span>
           </div>
-          {withQr ? <Qr text={boxUrl(b.token)} size={pos ? "18mm" : "22mm"} /> : null}
+          <div style={{ padding: pos ? "2px 0" : "6px 10px", display: "flex", gap: 8, alignItems: "flex-start" }}>
+            <div style={{ flex: 1, minWidth: 0, fontSize: "0.92em" }}>
+              {b.fragile ? <b>⚠️ FRÁGIL · </b> : null}
+              {b.status === "closed" ? `Cerrada por ${b.closed_by_name ?? "—"} ${dt(b.closed_at)}` : `Abierta · armó ${b.created_by_name ?? "—"}`}
+              {b.seal ? ` · Sello ${b.seal}` : ""}{b.weight_kg != null ? ` · ${String(b.weight_kg).replace(".", ",")} kg` : ""}{b.dims ? ` · ${b.dims}` : ""}
+              {b.notes ? <div>📝 {b.notes}</div> : null}
+            </div>
+            {withQr ? <Qr text={boxUrl(b.token)} size={pos ? "18mm" : "22mm"} /> : null}
+          </div>
         </div>
         <div style={{ padding: pos ? 0 : "0 4px 4px" }}>{rows(list)}</div>
       </div>
@@ -226,8 +242,8 @@ function BoxesPrint() {
   };
 
   const unboxedBlock = pending.length ? (
-    <div className="box">
-      <div className="boxhead" style={{ background: "#fff", color: "#000", borderBottom: "2px solid #000" }}>
+    <div className={`box${keep(pending.length)}`}>
+      <div className="boxhead boxtop" style={{ background: "#fff", color: "#000", borderBottom: "2px solid #000" }}>
         <span style={{ fontSize: pos ? 13 : 16 }}>SIN CAJA</span>
         <span style={{ marginLeft: "auto", fontWeight: 700 }}>{dist.totals.refsUnboxed} ref. · {dist.totals.unitsUnboxed} und.</span>
       </div>
@@ -236,8 +252,8 @@ function BoxesPrint() {
   ) : null;
 
   const consolidated = (
-    <div className="box">
-      <div className="boxhead"><span>CONSOLIDADO</span><span style={{ marginLeft: "auto", fontWeight: 700 }}>{data.items.length} ref. · {dist.totals.unitsToSend} und.</span></div>
+    <div className={`box${keep(data.items.length)}`}>
+      <div className="boxhead boxtop"><span>CONSOLIDADO</span><span style={{ marginLeft: "auto", fontWeight: 700 }}>{data.items.length} ref. · {dist.totals.unitsToSend} und.</span></div>
       <div style={{ padding: pos ? 0 : "0 4px 4px" }}>
         {rows(data.items.map((it) => ({ it, qty: it.qty_approved ?? it.qty_requested, extra: distributionText(dist.perItem.get(it.id) ?? [], dist.unboxed.get(it.id) ?? 0) || undefined })))}
       </div>
