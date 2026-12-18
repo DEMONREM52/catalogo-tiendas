@@ -26,6 +26,7 @@ import { CodeToggle } from "@/components/products/CodeToggle";
 import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 import { useTransferVoice, type TransferVoiceApi } from "./useTransferVoice";
 import { exportTable } from "@/lib/data/export-file";
+import { useCanEditRequests } from "../pedidos/internos/can-edit";
 
 type PlanLine = { product_id: string; name: string; sku: string | null; available: number };
 type Matrix = Record<string, Record<string, number>>;
@@ -290,9 +291,12 @@ export function TransfersTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
   const filtersOn = Boolean(tf.q || tf.from || tf.to || tf.origin || tf.dest || filter !== "all");
   const [receiving, setReceiving] = useState<{ id: string; qty: Record<string, number>; notes: string } | null>(null);
   const [scanReceive, setScanReceive] = useState(false);
-  // Corrección de productos (solo en tránsito y antes de «Revisado»; 20261217).
+  // Corrección de productos (en tránsito; 20261217). Después de «Revisado», solo el dueño o un administrador (20261366),
+  // que también puede deshacer una anulación.
   const [editingId, setEditingId] = useState<string | null>(null);
-  const editable = (row: TransferRow) => row.status === "in_transit" && !(row.erp_transfer_signatures ?? []).some((s) => s.step === "sent" || s.step === "delivered" || s.step === "received");
+  const isBoss = useCanEditRequests(ctx.storeId);
+  const reviewed = (row: TransferRow) => (row.erp_transfer_signatures ?? []).some((s) => s.step === "sent" || s.step === "delivered" || s.step === "received");
+  const editable = (row: TransferRow) => row.status === "in_transit" && (isBoss || !reviewed(row));
 
   const load = useCallback(async () => {
     const sb = supabaseBrowser();
@@ -667,6 +671,34 @@ export function TransfersTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
     void load();
   }
 
+  /** Deshacer la anulación (dueño o administrador, 20261366): vuelve a tránsito y su pedido interno a «En camino». */
+  const unvoidKeys = useRef(new Map<string, string>());
+  async function unvoid(row: TransferRow) {
+    const res = await Swal.fire({
+      icon: "warning", title: `↩️ Deshacer la anulación del traslado #${row.number}`,
+      html: `Las unidades salen otra vez de <b>${names.get(row.from_warehouse_id) ?? "el origen"}</b> y el traslado vuelve a estar en tránsito hacia <b>${names.get(row.to_warehouse_id) ?? "el destino"}</b>.`
+        + `${linked.get(row.id) ? ` Su pedido interno #${linked.get(row.id)!.number} vuelve a «En camino».` : ""}<br/><br/><b>¿Por qué se deshace?</b>`,
+      input: "textarea", inputPlaceholder: "Ej.: se anuló por error, la mercancía sí salió", showCancelButton: true,
+      confirmButtonText: "Deshacer anulación", cancelButtonText: "No", confirmButtonColor: "#dc2626",
+      background: "var(--t-bg-base)", color: "var(--t-text)",
+      inputValidator: (v) => (String(v ?? "").trim().length < 3 ? "Escribe el motivo" : null),
+    });
+    if (!res.isConfirmed) return;
+    // Misma llave si se reintenta tras un error de conexión: nunca saca las unidades dos veces.
+    const key = unvoidKeys.current.get(row.id) ?? crypto.randomUUID();
+    unvoidKeys.current.set(row.id, key);
+    const { data, error } = await supabaseBrowser().rpc("erp_transfer_unvoid", { p_transfer: row.id, p_reason: String(res.value).trim(), p_key: key });
+    if (error) {
+      const missing = /erp_transfer_unvoid|Could not find/i.test(error.message);
+      return void toast("No se pudo deshacer", "error", missing ? "Falta correr en Supabase la migración 20261366_corregir_y_deshacer_anulacion.sql." : errorMessage(error));
+    }
+    unvoidKeys.current.delete(row.id);
+    const out = data as { negative?: boolean; requests?: string } | null;
+    void toast(`Traslado #${row.number} otra vez en tránsito`, out?.negative ? "warning" : "success",
+      [out?.requests ? `El pedido ${out.requests} volvió a «En camino».` : "", out?.negative ? "Ojo: el origen quedó en negativo en algún producto (ya se había vendido o movido)." : ""].filter(Boolean).join(" ") || undefined);
+    void load();
+  }
+
   const destinations = active.filter((w) => w.id !== from);
   const voiceRef = useRef<{ picked: (hit: ProductHit) => void } | null>(null);
 
@@ -1007,14 +1039,14 @@ export function TransfersTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
                   <TransferEditor
                     transferId={row.id} storeId={ctx.storeId} fromId={row.from_warehouse_id} fromName={names.get(row.from_warehouse_id)} toId={row.to_warehouse_id} toName={names.get(row.to_warehouse_id)} number={row.number}
                     items={row.erp_transfer_items.map((i) => ({ product_id: i.product_id, name: itemName(i), sku: (Array.isArray(i.products) ? i.products[0] : i.products)?.sku ?? null, qty: i.qty }))}
-                    packedSigned={(row.erp_transfer_signatures ?? []).some((s) => s.step === "packed")}
+                    packedSigned={(row.erp_transfer_signatures ?? []).some((s) => s.step === "packed")} reviewed={reviewed(row)}
                     onClose={() => setEditingId(null)} onSaved={() => { setEditingId(null); void load(); }}
                   />
                 ) : (
                   <TransferItemsList items={row.erp_transfer_items} storeId={ctx.storeId} />
                 )}
 
-                {receiving?.id !== row.id && (row.track_token || (canTransfer && row.status === "in_transit")) ? (
+                {receiving?.id !== row.id && (row.track_token || (canTransfer && row.status === "in_transit") || (isBoss && row.status === "cancelled")) ? (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {row.track_token && row.status !== "cancelled" ? (
                       row.status === "in_transit" && row.track_expires_at && new Date(row.track_expires_at) < new Date() ? (
@@ -1054,6 +1086,11 @@ export function TransfersTab({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
                         <Btn variant="ghost" onClick={() => startReceive(row)}>Recibir desde el panel</Btn>
                         <Btn variant="danger" onClick={() => void cancel(row)}>Anular</Btn>
                       </>
+                    ) : null}
+                    {isBoss && row.status === "cancelled" ? (
+                      <Btn variant="ghost" onClick={() => void unvoid(row)}>
+                        <span title="Solo dueño y administradores: el traslado vuelve a estar en tránsito y su pedido interno a «En camino»">↩️ Deshacer anulación</span>
+                      </Btn>
                     ) : null}
                   </div>
                 ) : null}

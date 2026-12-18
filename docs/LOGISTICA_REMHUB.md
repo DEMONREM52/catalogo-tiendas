@@ -92,6 +92,21 @@ Documento vivo del pedido «REMHUB LOGISTICS PRO» (supabase/migrations/ayuda.tx
   - **Recibido → En camino:** deshace exacto lo recibido (sale del que recibió; faltantes y «de más» vuelven a como estaban en el origen), anula la deuda de ese traslado, ajusta el costo promedio del punto, borra la firma «Recibió». El traslado vuelve a «en tránsito». Puede dejar inventario en negativo si ya vendieron (avisa en el chat).
   - **En camino → Preparando:** anula el traslado (unidades al origen), suelta el pedido del traslado, borra «Revisó» y «Lo lleva». Cantidades, chulos y cajas se quedan.
   - **Preparando → Enviado:** sin quien lo atienda.
-- Pedido nacido de un traslado de Inventario: solo Recibido → En camino.
+- ~~Pedido nacido de un traslado de Inventario: solo Recibido → En camino.~~ Desde 20261366 también En camino → Preparando (ver abajo).
 - El índice `erp_internal_docs_transfer` ahora cuenta solo documentos activos (para cobrar otra vez al volver a recibir).
 - Línea base de las funciones de Supabase: `tests/sql/fixtures/prod_pedidos_nucleo_20261207.sql`.
+
+## Corregir desde cualquiera de los dos lados y deshacer anulaciones (20261366, 18/12/2026)
+
+Pedido del usuario: «no importa si fue traslado o pedido interno, que en cualquiera de los dos lados se pueda modificar» y «siendo admin o dueño pueda revertir cualquier anulación». Prueba: `tests/sql/corregir_deshacer_anulacion.test.mjs` (57 casos).
+
+- **Revertir a Preparando** sirve también para los pedidos que nacieron en Inventario (`origin = 'transfer'`): se anula el traslado, el pedido queda en Preparando sin traslado y, al enviarlo, sale con uno nuevo. `origin` se conserva (es el historial); `erp__sr_points_locked` ya no bloquea los lugares por el origen, solo por tener traslado.
+- **✏️ Corregir productos** (`erp_transfer_update_items`), en Traslados o en el pedido en camino (`TransferFix.tsx`, que abre el mismo `TransferEditor` con lo que lleva el traslado):
+  - quien tiene permiso de traslados, antes de «Revisó» (se quita «Preparó» del traslado y del pedido);
+  - el dueño o un administrador también después de «Revisó» (mientras va en camino); las firmas se quedan;
+  - el pedido sigue al traslado: pedido normal → cambia «enviar» y conserva «pidió» (lo quitado queda en 0); nacido en Inventario → pidió = enviar (lo quitado se borra, como el disparador `erp__sr_sync_from_transfer`). Lo nuevo entra con nota «✏️ Agregado al corregir el traslado». Las líneas cambiadas pierden sus chulos y lo que ya no cabe sale de las cajas (de la última hacia atrás). Todo va al chat del pedido y a la auditoría (`transfer.edited` con `after_review`).
+- **↩️ Deshacer anulación** (solo `erp__store_boss`, motivo y llave; historial en `erp_unvoids`):
+  - `erp_transfer_unvoid`: traslado anulado → en tránsito; las unidades salen otra vez del origen (`transfer_unvoid` en el kardex; puede quedar en negativo y lo avisa) y su pedido cancelado vuelve a «En camino» sin pedir firmas (`remhub.sr_revert`).
+  - `erp_sr_unvoid`: si el pedido se canceló por su traslado, hace lo de arriba; si se canceló o rechazó antes de salir, vuelve a «Preparando» (si alguien lo tomó o hay firmas) o a «Enviado».
+  - No se deshace un traslado anulado al revertir su pedido a Preparando (ese pedido siguió sin él).
+- Al anular un traslado, el chat del pedido dice quién (`erp_actor_name`, antes salía «alguien») y el motivo (el del kardex de la anulación), y `close_reason` queda «Traslado anulado: motivo».

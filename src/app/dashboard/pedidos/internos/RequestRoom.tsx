@@ -33,6 +33,8 @@ import { useCanEditRequests } from "./can-edit";
 import dynamic from "next/dynamic";
 // «Cambiar datos» solo se descarga cuando el dueño o un administrador la abre.
 const EditRequestSheet = dynamic(() => import("./EditRequestSheet").then((m) => m.EditRequestSheet), { ssr: false });
+// «✏️ Corregir productos» del traslado en camino (20261366): el editor de Traslados, solo cuando se abre.
+const TransferFix = dynamic(() => import("./TransferFix").then((m) => m.TransferFix), { ssr: false });
 
 const NO_ITEMS: SrItem[] = [];
 type Counted = Record<string, { qty: number; by: string | null }>;
@@ -119,6 +121,8 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   // «✏️ Cambiar datos» (20261360): de dónde sale, para dónde va, quién lo pidió… solo dueño y administradores.
   const canEditData = useCanEditRequests(data?.request.store_id);
   const [editOpen, setEditOpen] = useState(false);
+  // «✏️ Corregir productos» abierto para este pedido (al cambiar de pedido se cierra solo).
+  const [fixFor, setFixFor] = useState<string | null>(null);
   const thumbs = useThumbs(data ? data.items.map((i) => i.product_id) : []);
   // Productos y cajas en un solo lugar (29/11/2026): panel de cajas arriba, la lista debajo y «Crear caja»
   // convierte la misma lista en selección. Antes eran dos pestañas («Lista de empaque» y «Cajas»).
@@ -602,13 +606,42 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   async function voidTransfer() {
     if (!data?.transfer) return;
     const res = await Swal.fire({ ...swal, icon: "warning", title: `Anular pedido y traslado #${data.transfer.number}`,
-      html: `Las unidades vuelven al inventario de <b>${data.request.from_name ?? "quien las envió"}</b> y el pedido queda cancelado.<br><small>Hazlo solo si la mercancía no salió o ya regresó.</small>`,
+      html: `Las unidades vuelven al inventario de <b>${data.request.to_name ?? "quien las envió"}</b> y el pedido queda cancelado.<br><small>Hazlo solo si la mercancía no salió o ya regresó. Para corregir cantidades o productos, mejor usa «✏️ Corregir productos». Si te equivocas, el dueño o un administrador lo puede deshacer.</small>`,
       input: "text", inputPlaceholder: "Motivo (se verá en el chat)", showCancelButton: true, confirmButtonText: "Anular", cancelButtonText: "Volver", confirmButtonColor: "#ef4444",
       inputValidator: (v) => (v.trim() ? null : "Escribe el motivo.") });
     if (!res.isConfirmed) return;
-    const reason = String(res.value).trim();
-    const done = await run("erp_cancel_transfer", { p_transfer: data.transfer.id, p_reason: reason }, "Pedido y traslado anulados");
-    if (done !== null) void supabaseBrowser().rpc("erp_stock_request_message", { p_request: data.request.id, p_body: `Motivo de la anulación: ${reason}` }).then(() => void load());
+    // El motivo lo escribe la base en el chat, con quien anuló (20261366).
+    await run("erp_cancel_transfer", { p_transfer: data.transfer.id, p_reason: String(res.value).trim() }, "Pedido y traslado anulados");
+  }
+
+  // ------------------------------------------------------------ deshacer una anulación (20261366)
+  // Dueño o administrador: un pedido cancelado o rechazado vuelve a como estaba; si se canceló porque anularon su
+  // traslado, el traslado vuelve a tránsito (las unidades salen otra vez) y el pedido a «En camino».
+  const unvoidKey = useRef<string | null>(null);
+  async function unvoid() {
+    const req = data?.request;
+    if (!req || busy) return;
+    const byTransfer = Boolean(data?.transfer && data.transfer.status === "cancelled");
+    const res = await Swal.fire({
+      ...swal, icon: "warning", title: `↩️ Deshacer ${req.status === "rejected" ? "el rechazo" : "la anulación"}`,
+      html: `Pedido #${req.number}${byTransfer ? ` y traslado #${data!.transfer!.number}` : ""}.<br/><br/><span style="font-size:13px">${byTransfer
+        ? `Las unidades salen otra vez de <b>${req.to_name ?? "quien despacha"}</b>, el traslado vuelve a estar en tránsito y el pedido a «En camino».`
+        : "El pedido vuelve a «Enviado» o a «Preparando» (si alguien ya lo había tomado), con sus cantidades, chulos y cajas."}</span><br/><br/><b>¿Por qué se deshace?</b>`,
+      input: "textarea", inputPlaceholder: "Ej.: se anuló por error, la mercancía sí salió", showCancelButton: true,
+      confirmButtonText: "Deshacer", cancelButtonText: "No", confirmButtonColor: "#dc2626",
+      inputValidator: (v) => (String(v ?? "").trim().length < 3 ? "Escribe el motivo" : null),
+    });
+    if (!res.isConfirmed) return;
+    // Misma llave si se reintenta tras un error de conexión: nunca saca las unidades dos veces.
+    unvoidKey.current ??= crypto.randomUUID();
+    const done = await run("erp_sr_unvoid", { p_request: req.id, p_reason: String(res.value).trim(), p_key: unvoidKey.current },
+      byTransfer ? "Otra vez en camino" : "Pedido abierto otra vez");
+    if (done) {
+      unvoidKey.current = null;
+      if ((done as { negative?: boolean }).negative) {
+        void Swal.fire({ ...swal, icon: "warning", title: "Ojo: inventario en negativo", text: `${req.to_name ?? "El origen"} quedó en negativo en algún producto (ya se había vendido o movido). Está en el chat.` });
+      }
+    }
   }
 
   /** Cerrar el conteo. Si ya hay algo anotado (lo ven todos), se pregunta antes de borrarlo. */
@@ -725,6 +758,13 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
   // Agregar o quitar: quien atiende, o quien pidió mientras nadie lo toma; nunca después de «Revisó».
   const canEditItems = Boolean(data && r && (r.status === "pending" || r.status === "preparing") && (canAttend || (data.access.request && r.status === "pending"))
     && !data.signatures?.some((x) => x.step === "sent" || x.step === "delivered" || x.step === "received"));
+  // En camino (venga de un pedido o de un traslado de Inventario), se corrige el traslado y el pedido lo sigue (20261366):
+  // quien tiene permiso de traslados antes de «Revisó»; el dueño o un administrador, siempre.
+  const reviewedNow = Boolean(data?.signatures?.some((x) => x.step === "sent" || x.step === "delivered" || x.step === "received"));
+  const canFix = Boolean(r && r.status === "dispatched" && data?.transfer?.status === "in_transit" && (canEditData || (canVoidTransfer && !reviewedNow)));
+  const fixOpen = canFix && fixFor === requestId;
+  // Deshacer una anulación: solo dueño o administrador.
+  const canUnvoid = Boolean(canEditData && r && (r.status === "cancelled" || r.status === "rejected"));
 
   // El siguiente paso que te toca, siempre a la mano (abajo en «Productos» y arriba del chat en el celular).
   type NextKey = "packed" | "sent" | "dispatch" | "delivered" | "receive-open" | "receive";
@@ -784,7 +824,12 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
     </button>
   ) : null;
 
-  const itemsPanel = data && r ? (
+  const itemsPanel = data && r ? (fixOpen && data.transfer ? (
+    <div className="pb-4">
+      <TransferFix transferId={data.transfer.id} storeId={r.store_id} fromName={r.to_name ?? ""} toName={r.from_name ?? ""} reviewed={reviewedNow}
+        onClose={() => setFixFor(null)} onSaved={() => { setFixFor(null); void load(); onChanged(); }} />
+    </div>
+  ) : (
     <div className="space-y-3">
       {showChecklist ? (
         <div className="sticky top-0 z-10 rounded-2xl border p-2.5 backdrop-blur sm:p-3" style={{ borderColor: doneCount === data.items.length ? "#22c55e" : "var(--t-card-border)", background: "color-mix(in oklab, var(--t-bg-base) 96%, transparent)", boxShadow: "0 10px 24px -12px rgba(0,0,0,.6)" }}>
@@ -1010,11 +1055,20 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
             {data.transfer.carrier_name ? <span className="text-xs" style={{ color: "var(--t-muted)" }}>· Lleva: <b className="uppercase">{data.transfer.carrier_name}</b></span> : null}
             {data.transfer.checked_by_name ? <span className="text-xs" style={{ color: "var(--t-muted)" }}>· Revisó: <b className="uppercase">{data.transfer.checked_by_name}</b></span> : null}
           </span>
-          {data.transfer.track_token ? (
-            <a href={`/traslado/${data.transfer.track_token}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold underline" style={{ color: "var(--t-accent)" }}>
-              Seguimiento y firmas <ExternalLink size={12} />
-            </a>
-          ) : null}
+          <span className="inline-flex flex-wrap items-center gap-2">
+            {canFix ? (
+              <button type="button" disabled={busy} onClick={() => { setFixFor(requestId); itemsScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}
+                className="rounded-full border px-3 py-1.5 text-xs font-bold transition hover:-translate-y-0.5 disabled:opacity-60" style={{ borderColor: "var(--t-accent)", color: "var(--t-accent)" }}
+                title={reviewedNow ? "Dueño o administrador: cambiar cantidades, quitar o agregar productos aunque ya esté revisado" : "Cambiar cantidades, quitar o agregar productos del traslado"}>
+                ✏️ Corregir productos
+              </button>
+            ) : null}
+            {data.transfer.track_token ? (
+              <a href={`/traslado/${data.transfer.track_token}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold underline" style={{ color: "var(--t-accent)" }}>
+                Seguimiento y firmas <ExternalLink size={12} />
+              </a>
+            ) : null}
+          </span>
         </div>
       ) : null}
 
@@ -1050,6 +1104,13 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
           className="flex items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-bold disabled:opacity-60" style={{ borderColor: "#dc2626", color: "#dc2626" }}
           title="Solo dueño y administradores: deshace el último paso, con motivo, y queda en el chat">
           ↩️ Revertir a «{SR_STATUS[REVERT_INFO[r.status]!.to].short}»
+        </button>
+      ) : null}
+      {canUnvoid ? (
+        <button type="button" disabled={busy} onClick={() => void unvoid()}
+          className="flex items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-bold disabled:opacity-60" style={{ borderColor: "#dc2626", color: "#dc2626" }}
+          title="Solo dueño y administradores: el pedido vuelve a como estaba, con motivo, y queda en el chat">
+          ↩️ Deshacer {r.status === "rejected" ? "rechazo" : "anulación"}
         </button>
       ) : null}
 
@@ -1125,7 +1186,7 @@ export function RequestRoom({ requestId, onClose, onChanged }: { requestId: stri
       </>)}
       </div>
     </div>
-  ) : null;
+  )) : null;
 
   const chatPanel = data && r ? (
     <div

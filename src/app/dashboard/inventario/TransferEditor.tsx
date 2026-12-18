@@ -11,17 +11,21 @@ import { CodeToggle } from "@/components/products/CodeToggle";
 import { hasExactCode, useCodeSearch } from "@/lib/products/code-match";
 
 /**
- * Corregir un traslado en tránsito antes de que lo revisen (20261217): cantidades, quitar y agregar productos.
- * La bodega de origen se ajusta solo por la diferencia; si estaba firmado «Preparado», esa firma se quita.
+ * Corregir un traslado en tránsito (20261217): cantidades, quitar y agregar productos. La bodega de origen se ajusta
+ * solo por la diferencia; si estaba firmado «Preparado», esa firma se quita.
+ * Desde 20261366 se abre también desde el pedido interno, y el dueño o un administrador lo corrige aunque ya esté
+ * revisado (`reviewed`): las firmas se quedan, y el pedido sigue al traslado con el cambio en su chat.
  */
 
 type Item = { product_id: string; name: string; sku?: string | null; qty: number; original: number };
 
-export function TransferEditor({ transferId, storeId, fromId, fromName, toId, toName, number, items, packedSigned, onClose, onSaved }: {
+export function TransferEditor({ transferId, storeId, fromId, fromName, toId, toName, number, items, packedSigned, reviewed = false, onClose, onSaved }: {
   transferId: string; storeId: string; fromId: string; fromName?: string; toId?: string; toName?: string; number: number;
   items: Array<{ product_id: string; name: string; sku?: string | null; qty: number }>;
-  packedSigned: boolean; onClose: () => void; onSaved: () => void;
+  packedSigned: boolean; reviewed?: boolean; onClose: () => void; onSaved: () => void;
 }) {
+  // Ya revisado (solo dueño o administrador): la firma de «Preparado» no se quita.
+  const dropsPacked = packedSigned && !reviewed;
   const [lines, setLines] = useState<Item[]>(() => items.map((i) => ({ ...i, original: i.qty })));
   const [extra, setExtra] = useState<Record<string, number>>({});   // disponibles en origen de productos nuevos
   const [reason, setReason] = useState("");
@@ -90,7 +94,7 @@ export function TransferEditor({ transferId, storeId, fromId, fromName, toId, to
     const diff = lines.filter((l) => l.qty !== l.original).map((l) => `${l.name}: ${l.original} → ${l.qty}`).join("<br>");
     const ok = await Swal.fire({
       icon: "question", title: `Corregir traslado #${number}`,
-      html: `<div style="text-align:left;font-size:13px">${diff}</div>${packedSigned ? "<p style='margin-top:10px;font-size:12px;opacity:.8'>La firma de «Preparado» se quitará: quien prepara debe volver a firmar.</p>" : ""}`,
+      html: `<div style="text-align:left;font-size:13px">${diff}</div>${dropsPacked ? "<p style='margin-top:10px;font-size:12px;opacity:.8'>La firma de «Preparado» se quitará: quien prepara debe volver a firmar.</p>" : ""}${reviewed ? "<p style='margin-top:10px;font-size:12px;opacity:.8'>Ya estaba revisado: las firmas se quedan y el cambio queda en el chat del pedido.</p>" : ""}`,
       showCancelButton: true, confirmButtonText: "Guardar corrección", cancelButtonText: "Volver",
       background: "var(--t-bg-base)", color: "var(--t-text)", confirmButtonColor: "#8b5cf6",
     });
@@ -100,12 +104,14 @@ export function TransferEditor({ transferId, storeId, fromId, fromName, toId, to
       p_transfer: transferId, p_items: lines.filter((l) => l.qty > 0).map((l) => ({ product_id: l.product_id, qty: l.qty })), p_reason: reason.trim(),
     });
     setBusy(false);
-    const r = data as { ok: boolean; error?: string } | null;
+    const r = data as { ok: boolean; error?: string; packed_signature_removed?: boolean; request_number?: number | null } | null;
     if (error || !r?.ok) {
       const msg = error && /erp_transfer_update_items|Could not find/i.test(error.message) ? "Falta ejecutar en Supabase la migración 20261217_editar_traslado.sql." : friendlyStockError(r?.error ?? errorMessage(error)) ?? r?.error ?? errorMessage(error);
       return void toast("No se pudo corregir", "error", msg);
     }
-    void toast(`Traslado #${number} corregido`, "success", packedSigned ? "Vuelve a firmar «Preparado»." : undefined);
+    const packedGone = r.packed_signature_removed ?? dropsPacked;
+    void toast(`Traslado #${number} corregido`, "success",
+      [packedGone ? "Vuelve a firmar «Preparado»." : "", r.request_number ? `El pedido interno #${r.request_number} también se corrigió.` : ""].filter(Boolean).join(" ") || undefined);
     onSaved();
   }
 
@@ -184,7 +190,11 @@ export function TransferEditor({ transferId, storeId, fromId, fromName, toId, to
         {q && !shown.length ? <li className="text-xs" style={{ color: "var(--t-muted)" }}>Ningún producto del traslado coincide.</li> : null}
       </ul>
 
-      <p className="text-[11px]" style={{ color: "var(--t-muted)" }}>La bodega de origen se ajusta sola por la diferencia. Cuando alguien firme «Revisado», el traslado ya no se podrá cambiar.</p>
+      <p className="text-[11px]" style={{ color: "var(--t-muted)" }}>
+        La bodega de origen se ajusta sola por la diferencia.{" "}
+        {reviewed ? "Ya estaba revisado: lo cambias como dueño o administrador, las firmas se quedan y el pedido interno lo dice en su chat."
+          : "Cuando alguien firme «Revisado», solo el dueño o un administrador lo podrá cambiar."}
+      </p>
 
       {/* Barra fija: motivo y guardar siempre a la vista, sin bajar hasta el final de la lista. */}
       <div className="sticky bottom-2 z-20 -mx-1 rounded-2xl border p-2.5 shadow-2xl backdrop-blur-xl sm:bottom-3"

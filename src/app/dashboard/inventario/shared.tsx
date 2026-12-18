@@ -42,6 +42,7 @@ export const MOVEMENT_LABELS: Record<string, string> = {
   transfer_in: "Traslado · entrada",
   transfer_void: "Traslado anulado",
   transfer_revert: "Pedido revertido",
+  transfer_unvoid: "Anulación deshecha",
   transfer_return: "Traslado · faltante devuelto",
   adjustment: "Ajuste",
   sale: "Venta",

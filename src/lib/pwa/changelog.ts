@@ -2070,6 +2070,17 @@ export const RELEASES: Release[] = [
       { icon: "📦", text: "Entra el costo con descuento" },
     ],
   },
+  {
+    id: 201, date: "2026-12-18", title: "✏️ Corregir el traslado desde el pedido, y deshacer una anulación",
+    summary: "Un traslado en camino se corrige igual desde Traslados o desde su pedido interno («✏️ Corregir productos»), y el pedido queda igual con el cambio en su chat; el dueño y los administradores lo pueden hacer aunque ya esté revisado. «↩️ Revertir a Preparando» ya sirve también para los traslados hechos en Inventario. Y si alguien anula por error un traslado o un pedido, el dueño o un administrador lo deshace con «↩️ Deshacer anulación»: vuelve a como estaba.",
+    paths: ["/dashboard/pedidos", "/dashboard/inventario"],
+    demo: [
+      { icon: "🚚", text: "Abre el pedido en camino" },
+      { icon: "✏️", text: "Toca «Corregir productos» y cambia lo que sea" },
+      { icon: "🚫", text: "¿Lo anularon por error?" },
+      { icon: "↩️", text: "«Deshacer anulación»: vuelve a «En camino»" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
