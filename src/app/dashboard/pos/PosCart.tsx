@@ -5,6 +5,7 @@ import { AnimatePresence, m as motion } from "framer-motion";
 import { ChevronDown, Lock, Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { ZoomableThumb } from "@/components/ui/ZoomableImage";
 import { OtherPointsStock } from "./OtherPointsStock";
+import { cleanPct, withDiscount } from "./discount";
 import type { ApprovalState, FloorInfo } from "./usePriceFloors";
 
 export type CartLine = {
@@ -139,6 +140,112 @@ function InlinePrice({ value, onChange, label, tone, productId, onEnter }: {
   );
 }
 
+/** «−__ %»: el vendedor escribe su propio porcentaje (hasta 99,9 %, con un decimal). Se aplica mientras escribe. */
+function CustomPct({ list, floor, limited, name, onPrice }: {
+  list: number; floor?: number; limited: boolean; name: string; onPrice: (p: number) => void;
+}) {
+  const [typed, setTyped] = useState("");
+  const d = Number(typed.replace(",", "."));
+  const v = typed && d > 0 && d < 100 ? withDiscount(list, d) : null;
+  const locked = v !== null && limited && floor !== undefined && v < floor;
+  return (
+    <label className="inline-flex cursor-text items-center gap-0.5 rounded-full border px-2 py-0.5 font-bold transition focus-within:ring-2"
+      style={{ borderColor: locked ? "rgba(239,68,68,.45)" : "var(--t-card-border)", ["--tw-ring-color" as string]: "color-mix(in oklab, var(--t-accent) 35%, transparent)" }}
+      title={locked ? "Queda por debajo de tu límite: necesitará autorización" : "Escribe el porcentaje de descuento"}>
+      {locked ? "🔒 " : ""}−
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label={`Otro porcentaje de descuento para ${name}`}
+        placeholder="Otro"
+        value={typed}
+        onChange={(e) => {
+          const { t, n } = cleanPct(e.target.value);
+          setTyped(t);
+          if (n !== null) onPrice(withDiscount(list, n));
+        }}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }}
+        className="w-8 text-center text-[11px] font-bold tabular-nums placeholder:font-semibold"
+        style={bare}
+      />
+      %
+      {v !== null ? <span className="ml-1 font-semibold tabular-nums" style={{ color: "var(--t-muted)" }}>= {money(v)}</span> : null}
+    </label>
+  );
+}
+
+const QUICK = [5, 10, 15];
+
+/**
+ * «🏷️ Descuento a toda la venta» (en Detalles de la venta): el mismo % sale del precio de lista de todos los productos
+ * del documento, también de los que se agreguen después. Se aplica mientras se escribe; vaciar la casilla lo quita.
+ */
+export function SaleDiscount({ pct, onChange, saved, blocked }: {
+  pct: number | null; onChange: (d: number | null) => void;
+  /** Cuánto baja la venta frente a la lista. */
+  saved: number;
+  /** Productos que quedan por debajo del límite del vendedor. */
+  blocked: number;
+}) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const custom = pct !== null && !QUICK.includes(pct);
+  const shown = typed ?? (custom ? pct.toLocaleString("es-CO") : "");
+  const on = (d: number): CSSProperties => (pct === d ? { background: "var(--t-accent)", color: "#fff", borderColor: "transparent" } : { borderColor: "var(--t-card-border)" });
+  return (
+    <div className="rounded-xl border p-3" style={{ borderColor: pct ? "rgba(245,158,11,.55)" : "var(--t-card-border)", background: pct ? "rgba(245,158,11,.07)" : undefined }}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold">🏷️ Descuento a toda la venta</p>
+        {pct ? <button type="button" onClick={() => { setTyped(null); onChange(null); }} className="text-xs font-semibold underline" style={{ color: "var(--t-muted)" }}>Quitar</button> : null}
+      </div>
+      <p className="mt-0.5 text-[11px]" style={{ color: "var(--t-muted)" }}>
+        El mismo porcentaje sale del precio de lista de todos los productos de esta venta (redondeado a $100), también de los que agregues después.
+        Si luego cambias uno a mano, ese se queda como lo dejes. Al terminar la venta se quita solo.
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+        {QUICK.map((d) => (
+          <button key={d} type="button" onClick={() => { setTyped(null); onChange(pct === d ? null : d); }} aria-pressed={pct === d}
+            className="rounded-full border px-3 py-1 font-bold transition" style={on(d)}>
+            −{d} %
+          </button>
+        ))}
+        <label className="inline-flex cursor-text items-center gap-0.5 rounded-full border px-3 py-1 font-bold transition focus-within:ring-2"
+          style={{ borderColor: custom ? "var(--t-accent)" : "var(--t-card-border)", ["--tw-ring-color" as string]: "color-mix(in oklab, var(--t-accent) 35%, transparent)" }}>
+          −
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label="Otro porcentaje de descuento para toda la venta"
+            placeholder="Otro"
+            value={shown}
+            onFocus={(e) => { setTyped(shown); window.setTimeout(() => e.target.select(), 0); }}
+            onChange={(e) => {
+              const { t, n } = cleanPct(e.target.value);
+              setTyped(t);
+              if (n !== null) onChange(n);
+              else if (!t) onChange(null);
+            }}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }}
+            onBlur={() => setTyped(null)}
+            className="w-10 text-center text-xs font-bold tabular-nums placeholder:font-semibold"
+            style={bare}
+          />
+          %
+        </label>
+      </div>
+      {pct ? (
+        <p className="mt-2 text-xs font-semibold" style={{ color: "#f59e0b" }}>
+          Esta venta va con −{pct.toLocaleString("es-CO")} %{saved > 0 ? ` · el cliente ahorra ${money(saved)}` : ""}.
+        </p>
+      ) : null}
+      {blocked ? (
+        <p className="mt-1 text-xs font-semibold text-red-400">
+          🔒 {blocked === 1 ? "1 producto queda" : `${blocked} productos quedan`} por debajo de tu límite: pide la autorización en {blocked === 1 ? "él" : "cada uno"} o baja el porcentaje.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function Line({ line, floors, approval, onQty, onPrice, onLevel, onRemove, onRequest, flash, onNext, storeId }: {
   line: CartLine; floors: FloorInfo | null; approval?: ApprovalState; storeId?: string | null;
   onQty: (n: number) => void; onPrice: (p: number) => void; onLevel: (l: number) => void; onRemove: () => void; onRequest: (note: string) => Promise<void>;
@@ -256,9 +363,9 @@ function Line({ line, floors, approval, onQty, onPrice, onLevel, onRemove, onReq
             ) : null}
             <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px]">
               <span style={{ color: "var(--t-muted)" }}>Descuento rápido:</span>
-              <div className="flex gap-1">
+              <div className="flex flex-wrap gap-1">
                 {[5, 10, 15].map((d) => {
-                  const v = Math.round(list * (1 - d / 100) / 100) * 100;
+                  const v = withDiscount(list, d);
                   const locked = Boolean(floors && !floors.free && floor !== undefined && v < floor);
                   return (
                     <button key={d} type="button" onClick={() => onPrice(v)} title={locked ? "Queda por debajo de tu límite: necesitará autorización" : money(v)}
@@ -267,6 +374,8 @@ function Line({ line, floors, approval, onQty, onPrice, onLevel, onRemove, onReq
                     </button>
                   );
                 })}
+                {/* key: si cambia la lista de precios, la casilla se limpia. */}
+                <CustomPct key={list} list={list} floor={floor} limited={Boolean(floors && !floors.free)} name={line.name} onPrice={onPrice} />
               </div>
             </div>
             {floors?.free ? (

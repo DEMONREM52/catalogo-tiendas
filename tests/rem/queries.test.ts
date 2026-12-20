@@ -294,7 +294,9 @@ test("frases que la tienda le enseñó: valen para todos, pero lo de cada person
 
 test("más «cómo se hace» leídos de las pantallas", () => {
   for (const [t, id] of [["cómo hago un apartado", "layaways.create"], ["cómo aparto un producto", "layaways.create"], ["cómo hago una cotización", "quotes.create"],
-    ["cómo creo una promoción", "promos.create"], ["cómo hago un descuento", "promos.create"], ["cómo registro una garantía", "warranty.create"], ["cómo hago una devolución", "warranty.create"]] as const) {
+    ["cómo creo una promoción", "promos.create"], ["cómo hago un descuento", "promos.create"], ["cómo registro una garantía", "warranty.create"], ["cómo hago una devolución", "warranty.create"],
+    ["cómo hago un descuento en el pos", "pos.discount"], ["cómo rebajo un precio en el pos", "pos.discount"],
+    ["cómo hago un descuento a toda la venta", "pos.sale_discount"], ["cómo pongo un porcentaje a toda la factura", "pos.sale_discount"]] as const) {
     const i = intent(t);
     assert.equal(i && i.kind === "howto" ? i.howto?.id : null, id, t);
   }

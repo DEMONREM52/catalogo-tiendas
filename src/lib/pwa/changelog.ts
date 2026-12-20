@@ -2091,6 +2091,17 @@ export const RELEASES: Release[] = [
       { icon: "📄", text: "Si no cabe, sigue en la hoja 2" },
     ],
   },
+  {
+    id: 203, date: "2026-12-20", title: "💸 Descuento con tu propio porcentaje, en un producto o en toda la venta",
+    summary: "En cada producto del carrito, junto a −5 %, −10 % y −15 %, ahora está la casilla «Otro»: escribe el porcentaje que quieras (también con un decimal, como 12,5) y el precio cambia al momento, redondeado a $100 como los demás. Y en «⚙️ Detalles de la venta», «🏷️ Descuento a toda la venta» pone el mismo porcentaje a todos los productos de esa venta, también a los que agregues después; se ve junto a «Lista de precios», muestra cuánto ahorra el cliente y se quita solo al terminar la venta. Si un precio baja de tu límite sale con 🔒 y pide autorización, igual que siempre.",
+    paths: ["/dashboard/pos"],
+    demo: [
+      { icon: "🛒", text: "En un producto: «Otro» y escribe 12 %" },
+      { icon: "⚙️", text: "O en «Detalles de la venta»" },
+      { icon: "🏷️", text: "«Descuento a toda la venta»: −10 %" },
+      { icon: "💸", text: "Todos los precios bajan al momento" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

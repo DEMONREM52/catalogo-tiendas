@@ -49,11 +49,29 @@ export const MODULES: ModuleInfo[] = [
   {
     id: "pos", name: "POS / Vender", path: "/dashboard/pos",
     aliases: "pos punto de venta vender venta facturar remision cobrar caja registradora", keys: "pos|punto de venta|vender",
-    about: "Es donde se vende en el mostrador: buscas los productos, también con la cámara, armas la venta, eliges el cliente y la forma de pago y cobras. La venta descuenta las existencias del punto. Debajo del carrito sugiere lo que más se vende junto con lo que llevas («también llevan»). Antes de cobrar dice en una frase qué se va a crear (remisión o factura electrónica, número, punto y si va a la DIAN); al terminar muestra el número, el vuelto, si la DIAN la aceptó y botones para imprimir, mandarla por WhatsApp o empezar otra venta. En el celular se cobra en una sola hoja.",
+    about: "Es donde se vende en el mostrador: buscas los productos, también con la cámara, armas la venta, eliges el cliente y la forma de pago y cobras. La venta descuenta las existencias del punto. Debajo del carrito sugiere lo que más se vende junto con lo que llevas («también llevan»). Antes de cobrar dice en una frase qué se va a crear (remisión o factura electrónica, número, punto y si va a la DIAN); al terminar muestra el número, el vuelto, si la DIAN la aceptó y botones para imprimir, mandarla por WhatsApp o empezar otra venta. En el celular se cobra en una sola hoja. En cada producto del carrito se cambia el precio escribiéndolo, eligiendo P1 a P5, con un descuento rápido (−5 %, −10 %, −15 %) o escribiendo otro porcentaje («Otro»); el precio con descuento se redondea a $100 y, si queda por debajo del límite del vendedor, sale con 🔒 y necesita autorización. En «⚙️ Detalles de la venta», «🏷️ Descuento a toda la venta» pone el mismo porcentaje a todos los productos del documento (también a los que se agreguen después); se ve junto a «Lista de precios», se quita con ✕ o «Quitar» y al terminar la venta se quita solo.",
     howto: [{
       id: "pos.sell", goal: "hacer una venta", keywords: "venta vender facturar cobrar remision",
       // Pasos manuales del POS sin revisar todavía: REM ofrece hacerla por voz o abrir el POS.
       steps: [], href: "/dashboard/pos", voice: "Dime «vender» y armamos la venta hablando; antes de guardarla te pregunto.", verified: true,
+    }, {
+      id: "pos.discount", goal: "rebajar un precio en el POS", keywords: "descuentos rebaja rebajar porcentaje bajar precio carrito otro porcentaje",
+      steps: [
+        "En el carrito del POS, toca la etiqueta del precio del producto (por ejemplo «🟢 Precio de lista») para ver sus opciones.",
+        "En «Descuento rápido» toca −5 %, −10 % o −15 %, o escribe tu porcentaje en la casilla «Otro» (acepta un decimal, como 12,5): el precio cambia mientras escribes y al lado ves cómo queda.",
+        "También puedes tocar el precio y escribir el valor exacto, o elegir P1 a P5.",
+        "Si sale 🔒, ese precio queda por debajo de tu límite: escribe el motivo y toca «🔓 Pedir autorización», o súbelo.",
+      ],
+      href: "/dashboard/pos", verified: true,
+    }, {
+      id: "pos.sale_discount", goal: "rebajar toda la venta en el POS", keywords: "descuentos toda venta factura documento porcentaje general global",
+      steps: [
+        "En el POS, abre «⚙️ Detalles de la venta» (toca «Cambiar ▾»).",
+        "En «🏷️ Descuento a toda la venta» toca −5 %, −10 % o −15 %, o escribe el porcentaje en «Otro» (acepta un decimal).",
+        "Todos los productos de la venta quedan con su precio de lista menos ese porcentaje, redondeado a $100, y los que agregues después también. Ahí mismo ves cuánto ahorra el cliente y si alguno necesita autorización (🔒).",
+        "Para quitarlo toca «Quitar» o la ✕ de «🏷️ … a toda la venta» junto a «Lista de precios»: los precios vuelven a la lista. Al terminar la venta se quita solo.",
+      ],
+      href: "/dashboard/pos", verified: true,
     }],
   },
   {

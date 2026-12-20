@@ -40,7 +40,8 @@ import { Pause, Play, ShoppingCart, UserRound, X } from "lucide-react";
 import { playTone, unlockAudioOnFirstTouch } from "@/lib/sounds/tones";
 import { useHeldSales } from "@/lib/pos/held";
 import { readCurrentSale, saveCurrentSale } from "@/lib/pos/current-sale";
-import { PosCartLines, focusPosField, lineStatus, type CartLine } from "./PosCart";
+import { PosCartLines, SaleDiscount, focusPosField, lineStatus, type CartLine } from "./PosCart";
+import { withDiscount } from "./discount";
 import { AlsoBought } from "./AlsoBought";
 import { EMPTY_PAYMENT, PosPayment, paymentSummary, type PaymentState, type PayMethod, type PayPart } from "./PosPayment";
 import { LIMIT_LABEL, keepApprovals, useApprovals, usePriceFloors, type ApprovalState } from "./usePriceFloors";
@@ -222,6 +223,9 @@ export default function PosPage() {
   // POS fino (20261319): vender a crédito, apartar y cotizar se pueden quitar uno por uno.
   const [posPerms, setPosPerms] = useState({ credit: true, layaway: true, quote: true });
   const [listOverride, setListOverride] = useState<number | null>(null);
+  // Descuento a toda la venta (en «Detalles de la venta»): % sobre el precio de lista de cada producto, también de los
+  // que se agreguen después. Se quita solo cuando el carrito queda vacío (venta cobrada, en espera o cancelada).
+  const [salePct, setSalePct] = useState<number | null>(null);
   const [pointId, setPointId] = useState("");
   // Existencias del punto en vivo: si otra persona vende, el número baja aquí sin recargar (20261220).
   const { stock: pointStock, setStock: setPointStock, live: stockLive, refresh: refreshStock } = useLiveStock(store?.id, pointId);
@@ -556,6 +560,11 @@ export default function PosPage() {
     (product: Product, level: PriceLevel) => { const base = basePriceOf(product, level); return promoFor(product.id, base)?.price ?? base; },
     [basePriceOf, promoFor],
   );
+  /** Precio con que entra o se recalcula una línea: el de lista, menos el descuento de toda la venta si hay. */
+  const salePriceOf = useCallback(
+    (product: Product, level: PriceLevel) => { const base = priceOf(product, level); return salePct ? withDiscount(base, salePct) : base; },
+    [priceOf, salePct],
+  );
 
   useEffect(() => {
     if (!selectedClient || (paymentType !== "credito" && !selectedClient.credit_enabled)) return;
@@ -637,11 +646,30 @@ export default function PosPage() {
       prev.map((item) => {
         const product = productMap.get(item.productId);
         if (!product || item.manual) return item;
-        const price = priceOf(product, currentPriceList);
+        const price = salePriceOf(product, currentPriceList);
         return { ...item, price, priceLevel: currentPriceList as PriceLevel };
       }),
     );
-  }, [currentPriceList, productMap, priceOf]);
+  }, [currentPriceList, productMap, salePriceOf]);
+
+  /** Pone (o quita, con null) el descuento a toda la venta: todos los productos quedan con su lista menos ese %. */
+  //   Los precios cambiados a mano también cambian: es el mismo % para todo el documento.
+  function applySalePct(d: number | null) {
+    setSalePct(d);
+    setCart((prev) => prev.map((item) => {
+      const product = productMap.get(item.productId);
+      if (!product) return item;
+      const base = priceOf(product, currentPriceList);
+      return { ...item, price: d ? withDiscount(base, d) : base, priceLevel: currentPriceList, manual: false };
+    }));
+  }
+  // Con el carrito vacío otra vez (se cobró, quedó en espera o se canceló), la venta siguiente empieza sin descuento.
+  // (Ajuste durante el render, sin efecto: así lo recomienda React para estado que depende de otro.)
+  const [cartFull, setCartFull] = useState(false);
+  if ((cart.length > 0) !== cartFull) {
+    setCartFull(cart.length > 0);
+    if (!cart.length && salePct) setSalePct(null);
+  }
 
   async function loadErp(storeId: string) {
     const sb = supabaseBrowser();
@@ -888,7 +916,7 @@ export default function PosPage() {
     if (!product) return;
     setCart((prev) =>
       prev.map((item) =>
-        item.productId === productId ? { ...item, price: priceOf(product, level), priceLevel: level, manual: false } : item,
+        item.productId === productId ? { ...item, price: salePriceOf(product, level), priceLevel: level, manual: false } : item,
       ),
     );
   }
@@ -901,7 +929,7 @@ export default function PosPage() {
     const product = allProducts.find((p) => p.id === productId);
     setCart((prev) => prev.map((item) => {
       if (item.productId !== productId) return item;
-      const level = product ? priceOf(product, item.priceLevel) : item.price;
+      const level = product ? salePriceOf(product, item.priceLevel) : item.price;
       return { ...item, price: Math.max(0, Math.round(price)), manual: Math.round(price) !== level };
     }));
   }
@@ -1084,7 +1112,7 @@ export default function PosPage() {
     } else if (!scanned) focusPosField(product.id, "qty");
     setCart((prev) => {
       const existing = prev.find((item) => item.productId === product.id);
-      const price = priceOf(product, currentPriceList);
+      const price = salePriceOf(product, currentPriceList);
       if (existing) {
         return prev.map((item) =>
           item.productId === product.id ? { ...item, qty: item.qty + qty } : item,
@@ -2431,6 +2459,7 @@ export default function PosPage() {
             <span className="block truncate text-xs" style={{ color: "var(--t-muted)" }}>
               {documentKind === "factura" ? "🧾 Factura" : "📄 Remisión"} · {paymentType === "credito" ? "💳 Crédito" : "💵 Contado"} · {points.find((pt) => pt.id === pointId)?.name ?? "Sin punto"}
               {sellerId ? ` · 🧑‍💼 ${sellers.find((r) => r.user_id === sellerId)?.name ?? ""}` : ""}
+              {salePct ? ` · 🏷️ −${salePct.toLocaleString("es-CO")} % a todo` : ""}
             </span>
           </span>
           <span className="shrink-0 rounded-full border px-3 py-1 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }}>Cambiar ▾</span>
@@ -2502,6 +2531,9 @@ export default function PosPage() {
               <Link href="/dashboard/inventario" className="font-semibold underline" style={{ color: "var(--t-accent)" }}>Editar prefijos y puntos</Link>
             </p>
           </div>
+
+          <SaleDiscount pct={salePct} onChange={applySalePct} saved={Math.max(0, listTotal - total)}
+            blocked={salePct ? lines.filter((l) => lineStatus(l, floors, approvals[l.productId]) === "blocked").length : 0} />
  
           <div className="grid gap-4 md:grid-cols-2">
             <div>
@@ -2724,6 +2756,12 @@ export default function PosPage() {
                   P{lvl}
                 </button>
               ))}
+              {salePct ? (
+                <button type="button" onClick={() => applySalePct(null)} title="Quitar el descuento a toda la venta (los precios vuelven a la lista)"
+                  className="ml-1 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold" style={{ borderColor: "rgba(245,158,11,.55)", background: "rgba(245,158,11,.12)" }}>
+                  🏷️ −{salePct.toLocaleString("es-CO")} % a toda la venta <X size={11} />
+                </button>
+              ) : null}
             </div>
 
             <PosCartLines
@@ -2897,7 +2935,7 @@ export default function PosPage() {
                 <h2 className="text-base font-black">🛒 Lo que lleva <span className="text-xs font-semibold" style={{ color: "var(--t-muted)" }}>{cart.length} producto{cart.length === 1 ? "" : "s"} · {units} und.</span></h2>
                 <button type="button" onClick={() => setCartSheet(false)} aria-label="Cerrar" className="grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: "var(--t-card-border)" }}><X size={18} /></button>
               </div>
-              <p className="px-4 text-[11px]" style={{ color: "var(--t-muted)" }}>👤 {effectiveClient.name} · Lista P{currentPriceList}</p>
+              <p className="px-4 text-[11px]" style={{ color: "var(--t-muted)" }}>👤 {effectiveClient.name} · Lista P{currentPriceList}{salePct ? ` · 🏷️ −${salePct.toLocaleString("es-CO")} % a todo` : ""}</p>
               <div className="min-h-0 flex-1 overflow-y-auto px-3">
                 <PosCartLines
                 storeId={storeId}
