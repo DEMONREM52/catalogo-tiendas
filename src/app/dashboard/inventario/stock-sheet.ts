@@ -13,8 +13,20 @@ export type SheetRow = {
   price?: number | null;
 };
 
+/** Tamaños de la foto en la hoja (lado, en px de pantalla; al imprimir 96 px ≈ 2,5 cm). */
+export const PHOTO_SIZES = [
+  { px: 30, label: "pequeñas" },
+  { px: 56, label: "medianas" },
+  { px: 90, label: "grandes" },
+] as const;
+export const DEFAULT_PHOTO_PX = 30;
+/** Un tamaño válido: si llega otro (guardado viejo o inventado), el pequeño. */
+export const photoPx = (v: unknown) => PHOTO_SIZES.find((s) => s.px === Number(v))?.px ?? DEFAULT_PHOTO_PX;
+
 export type SheetInput = {
   place: string; store: string; now: string; filters: string; photos: boolean; rows: SheetRow[];
+  /** Lado de la foto (ver PHOTO_SIZES). */
+  photoSize?: number;
   /** Con precios del punto: la lista (1 a 5). Sin esto, la hoja no lleva precios. */
   priceLevel?: number | null;
 };
@@ -23,7 +35,8 @@ const e = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 const num = (n: number) => n.toLocaleString("es-CO");
 const money = (n: number) => "$" + Math.round(n).toLocaleString("es-CO");
 
-export function stockSheetHtml({ place, store, now, filters, photos, rows, priceLevel }: SheetInput): string {
+export function stockSheetHtml({ place, store, now, filters, photos, rows, priceLevel, photoSize }: SheetInput): string {
+  const px = photoPx(photoSize);
   const units = rows.reduce((t, r) => t + r.qty, 0);
   const negative = rows.filter((r) => r.qty < 0).length;
   const priced = Boolean(priceLevel);
@@ -36,14 +49,14 @@ export function stockSheetHtml({ place, store, now, filters, photos, rows, price
     return p > 0 ? `<td class="r">${money(p)}</td><td class="r">${money(Math.max(r.qty, 0) * p)}</td>` : '<td class="r m">—</td><td class="r m">—</td>';
   };
   const photo = (r: SheetRow) => {
-    if (!r.image) return "<td></td>";
+    if (!r.image) return '<td class="ph"></td>';
     const src = r.thumb ?? r.image;
-    return `<td><img src="${e(src)}" alt=""${r.thumb ? ` onerror="this.onerror=null;this.src='${e(r.image)}'"` : ""}></td>`;
+    return `<td class="ph"><img src="${e(src)}" alt=""${r.thumb ? ` onerror="this.onerror=null;this.src='${e(r.image)}'"` : ""}></td>`;
   };
   const body = rows.map((r, i) => `<tr><td class="m">${i + 1}</td>${photos ? photo(r) : ""}<td><b>${e(r.name)}</b>${r.active ? "" : ' <span class="m">(inactivo)</span>'}${r.barcode ? `<div class="m">${e(r.barcode)}</div>` : ""}</td><td>${e(r.sku)}</td><td class="r n${r.qty < 0 ? " neg" : ""}">${num(r.qty)}</td>${priceCells(r)}<td class="c"><span class="box"></span></td><td class="c"><span class="chk"></span></td></tr>`).join("");
   const before = photos ? 4 : 3; // columnas antes de «Hay»
   const table = rows.length
-    ? `<table><thead><tr><th>#</th>${photos ? "<th></th>" : ""}<th>Producto</th><th>Ref.</th><th class="r">Hay</th>${priced ? `<th class="r">Precio P${priceLevel}</th><th class="r">Total</th>` : ""}<th class="c">Contado</th><th class="c">✓</th></tr></thead>
+    ? `<table><thead><tr><th>#</th>${photos ? '<th class="ph"></th>' : ""}<th>Producto</th><th>Ref.</th><th class="r">Hay</th>${priced ? `<th class="r">Precio P${priceLevel}</th><th class="r">Total</th>` : ""}<th class="c">Contado</th><th class="c">✓</th></tr></thead>
       <tbody>${body}</tbody><tfoot><tr><td colspan="${before}">Total</td><td class="r">${num(units)}</td>${priced ? `<td></td><td class="r">${money(value)}</td>` : ""}<td></td><td></td></tr></tfoot></table>`
     : "<p><b>No hay productos con unidades en este lugar con estos filtros.</b></p>";
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Inventario-${e(place.replace(/\s+/g, "-"))}</title><style>
@@ -59,7 +72,8 @@ export function stockSheetHtml({ place, store, now, filters, photos, rows, price
   .n{font-weight:900;font-size:13px}.neg{color:#b91c1c}
   .box{display:inline-block;width:46px;height:20px;border:1.3px solid #111;border-radius:3px}
   .chk{display:inline-block;width:14px;height:14px;border:1.5px solid #111;border-radius:2px}
-  img{width:30px;height:30px;object-fit:cover;border-radius:4px;display:block}
+  .ph{width:1%}
+  img{width:${px}px;height:${px}px;object-fit:cover;border-radius:${px > 40 ? 6 : 4}px;display:block}
   tfoot td{border-top:2px solid #111;border-bottom:0;font-weight:900}
   @media print{body{padding:0}}
 </style></head><body>

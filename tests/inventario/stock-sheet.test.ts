@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stockSheetHtml, type SheetRow } from "../../src/app/dashboard/inventario/stock-sheet";
+import { PHOTO_SIZES, photoPx, stockSheetHtml, type SheetRow } from "../../src/app/dashboard/inventario/stock-sheet";
 
 const row = (p: Partial<SheetRow>): SheetRow => ({ name: "OLLA", sku: "V1", barcode: null, active: true, image: null, thumb: null, qty: 3, ...p });
 const base = { place: "SEDE ZAMORA", store: "LA VITRINA", now: "30/12/2026, 10:00 a. m.", filters: "", photos: true };
@@ -30,6 +30,15 @@ test("la foto usa la miniatura y vuelve a la original si falla; sin fotos no hay
   const without = stockSheetHtml({ ...base, photos: false, rows: [row({ image: "https://x/a.jpg" })] });
   assert.doesNotMatch(without, /<img/);
   assert.match(without, /<td colspan="3">Total/);
+});
+
+test("la foto sale del tamaño elegido; un tamaño raro queda en el pequeño", () => {
+  const rows = [row({ image: "https://x/a.jpg" })];
+  assert.match(stockSheetHtml({ ...base, rows }), /img\{width:30px;height:30px;/, "sin elegir, pequeña como antes");
+  for (const s of PHOTO_SIZES) assert.match(stockSheetHtml({ ...base, rows, photoSize: s.px }), new RegExp(`img\\{width:${s.px}px;height:${s.px}px;`));
+  assert.match(stockSheetHtml({ ...base, rows, photoSize: 9999 }), /img\{width:30px;height:30px;/);
+  assert.equal(photoPx("56"), 56);
+  assert.equal(photoPx(undefined), 30);
 });
 
 test("el texto va escapado y sin productos lo dice", () => {

@@ -2124,6 +2124,16 @@ export const RELEASES: Release[] = [
       { icon: "🧾", text: "Sale con precio, total y valor de todo" },
     ],
   },
+  {
+    id: 206, date: "2026-12-30", title: "🖼️ La hoja del inventario: tú eliges el tamaño de las fotos",
+    summary: "En Inventario → Existencias, junto a «Imprimir / PDF», el selector de fotos ahora tiene «sin fotos», «fotos pequeñas», «fotos medianas» y «fotos grandes». Con fotos grandes se reconoce mejor cada producto al contar (caben menos por hoja); con pequeñas o sin fotos sale más compacta. Se queda guardado para la próxima vez.",
+    paths: ["/dashboard/inventario"],
+    demo: [
+      { icon: "📍", text: "Existencias → elige el punto" },
+      { icon: "🖼️", text: "Al lado de imprimir: «fotos grandes»" },
+      { icon: "🖨️", text: "«Imprimir / PDF»" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */

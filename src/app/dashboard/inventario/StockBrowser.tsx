@@ -16,7 +16,7 @@ import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearch
 import { exportTable } from "@/lib/data/export-file";
 import { getDashboardStore } from "@/lib/store-utils";
 import { thumbUrl } from "@/lib/images/thumb";
-import { stockSheetHtml } from "./stock-sheet";
+import { DEFAULT_PHOTO_PX, PHOTO_SIZES, photoPx, stockSheetHtml } from "./stock-sheet";
 import { mapLimit } from "@/lib/net/map-limit";
 
 type Row = {
@@ -27,12 +27,13 @@ type Result = { total: number; units: number; value: number | null; negative: nu
 
 type Filters = {
   q: string; category: string; warehouse: string; status: string; low: number; cost: string; active: string; sort: string; pageSize: number;
-  /** La hoja para verificar sale con fotos. */
+  /** La hoja para verificar sale con fotos, y de qué tamaño (PHOTO_SIZES). */
   photos: boolean;
+  photoSize: number;
   /** La hoja lleva el precio de venta del punto en esta lista (1 a 5); 0 = sin precios. */
   prices: number;
 };
-const DEFAULTS: Filters = { q: "", category: "", warehouse: "", status: "all", low: 5, cost: "all", active: "active", sort: "name", pageSize: 25, photos: true, prices: 0 };
+const DEFAULTS: Filters = { q: "", category: "", warehouse: "", status: "all", low: 5, cost: "all", active: "active", sort: "name", pageSize: 25, photos: true, photoSize: DEFAULT_PHOTO_PX, prices: 0 };
 
 type PriceRow = { product_id?: string; id?: string; price_1: number; price_2: number; price_3: number; price_4: number; price_5: number };
 const fivePrices = (r: PriceRow) => [r.price_1, r.price_2, r.price_3, r.price_4, r.price_5].map((v) => Number(v ?? 0));
@@ -225,7 +226,7 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
       ].filter(Boolean).join(" · ");
       w.document.open();
       w.document.write(stockSheetHtml({
-        place: whName ?? "", store: access?.store?.name ?? "", now, filters, photos: f.photos, priceLevel: level || null,
+        place: whName ?? "", store: access?.store?.name ?? "", now, filters, photos: f.photos, photoSize: photoPx(f.photoSize), priceLevel: level || null,
         rows: rows.map((r) => ({
           name: r.name, sku: r.sku, barcode: r.barcode, active: r.active, image: r.image_url, thumb: thumbUrl(r.image_url), qty: qtyOf(r),
           price: prices ? prices.get(r.id)?.[level - 1] ?? null : null,
@@ -266,9 +267,13 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
               <Btn variant="ghost" onClick={() => void printSheet()} disabled={!warehouse || printing}>
                 <span className="inline-flex items-center gap-1.5"><Printer size={14} /> {printing ? "Preparando…" : "Imprimir / PDF"}</span>
               </Btn>
-              <label className="inline-flex items-center gap-1 text-xs" style={{ color: "var(--t-muted)" }}>
-                <input type="checkbox" checked={f.photos} onChange={(e) => patch({ photos: e.target.checked })} /> fotos
-              </label>
+              <select value={f.photos ? photoPx(f.photoSize) : 0} aria-label="Fotos en la hoja"
+                onChange={(e) => { const v = Number(e.target.value); patch(v ? { photos: true, photoSize: v } : { photos: false }); }}
+                className="rounded-lg border px-1.5 py-1 text-xs" style={{ borderColor: "var(--t-card-border)", background: "var(--t-bg-base)", color: "var(--t-text)" }}
+                title="Tamaño de las fotos en la hoja (más grandes = menos productos por hoja)">
+                <option value={0}>sin fotos</option>
+                {PHOTO_SIZES.map((s) => <option key={s.px} value={s.px}>fotos {s.label}</option>)}
+              </select>
               <select value={f.prices} onChange={(e) => patch({ prices: Number(e.target.value) })} aria-label="Precios en la hoja"
                 className="rounded-lg border px-1.5 py-1 text-xs" style={{ borderColor: "var(--t-card-border)", background: "var(--t-bg-base)", color: "var(--t-text)" }}
                 title="Precio de venta del punto que sale en la hoja (como lo cobra su POS)">
