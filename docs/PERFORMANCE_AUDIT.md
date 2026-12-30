@@ -192,7 +192,7 @@ Clasificación: ✅ correcta · 🟡 parcial · ❌ no implementada · ➖ no ap
 | 04 | Espera en búsquedas | ✅ | — | `search-timing.ts` en 20 buscadores; ignora respuestas viejas; lector de códigos casi al instante. |
 | 05 | Paginación | 🟡 | M | Productos, catálogo (30 + «cargar más»), kardex (500), historiales con `limit`. Falta revisar una por una las listas del panel que traen todo. |
 | 06 | Estáticos por CDN | ✅ | — | Vercel: `/_next/static` inmutable 1 año; íconos ahora con 1 día; fotos de Storage con 1 año. |
-| 07 | Trabajos en segundo plano | 🟡 | B | Crons de Vercel (avisos, cierres). Las importaciones y exportaciones corren en el navegador con progreso. No se agregó cola: no hubo evidencia de bloqueos. |
+| 07 | Trabajos en segundo plano | 🟡 | B | Tareas diarias en Vercel y las de cada hora en Supabase pg_cron (docs/TAREAS_PROGRAMADAS.md). Las importaciones y exportaciones corren en el navegador con progreso. No se agregó cola: no hubo evidencia de bloqueos. |
 | 08 | Consultas N+1 | 🟡 | M | 6 bucles pasados a paralelo con límite. Quedan en serie: las ventas sin conexión (a propósito: el orden importa) y, sin revisar a fondo en esta ronda, borrar productos e importar de Excel (avanzan con progreso por fila) y las rutas de cron que envían avisos. |
 | 09 | Brotli/Gzip | ✅ | — | Verificado en producción (`Content-Encoding: br`). |
 | 10 | Peticiones en paralelo | 🟡 | M | `Promise.all` en general; `mapLimit` nuevo para listas. |

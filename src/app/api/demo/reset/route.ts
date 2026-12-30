@@ -5,7 +5,7 @@ import { pushAdminClient } from "@/lib/push/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Reinicio de la tienda demo (cron de Vercel cada 10 min): solo actúa cuando ya pasó el tiempo que escogió el admin. */
+/** Reinicio de la tienda demo (cada 10 min, desde Supabase: pg_cron, 20261367): solo actúa cuando ya pasó el tiempo que escogió el admin. */
 export async function GET(request: Request) {
   if (!cronAuthorized(request)) return NextResponse.json({ ok: false }, { status: 401 });
   const admin = pushAdminClient();

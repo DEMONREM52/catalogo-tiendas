@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 type Digest = { store_id: string; user_id: string; due: number; names: string[] | null; tasks: number; target: number };
 
 /**
- * Aviso diario al celular de «¡Publícame!» (cron de Vercel cada hora): cada tienda escoge la hora (20261306,
+ * Aviso diario al celular de «¡Publícame!» (cada hora, desde Supabase: pg_cron, 20261367): cada tienda escoge la hora (20261306,
  * por defecto 9:00 a. m.). Lo reciben quienes trabajan productos: cuántos toca publicar hoy y sus tareas.
  * Una sola vez por persona y día (erp_push_log).
  */

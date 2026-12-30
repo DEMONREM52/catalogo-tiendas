@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Vigilancia de trabajo sin conexión (cron de Vercel, cada hora):
+ * Vigilancia de trabajo sin conexión (cada hora, desde Supabase: pg_cron, 20261367; docs/TAREAS_PROGRAMADAS.md):
  *  · Facturas de contingencia cerca del plazo de 48 h de la DIAN (24 h, 6 h y vencido): WhatsApp al dueño
  *    (y los números que él eligió) + notificación al celular del dueño, administradores y facturación.
  *    Cada etapa se avisa una sola vez (erp_whatsapp_log / erp_push_log); un WhatsApp que falla se reintenta

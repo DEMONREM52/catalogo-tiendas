@@ -84,7 +84,7 @@ Ancho 58/80 mm, tildes (PC850 / Windows-1252 / sin tildes), corte, cajón en ven
 
 ## WhatsApp del plazo de contingencia (20261244)
 
-Cron `/api/notify/offline-watch` cada hora: avisa a las 24 h, 6 h y al vencer (una vez por etapa; si falla
+Tarea `/api/notify/offline-watch` cada hora (Supabase pg_cron, 20261367; ver docs/TAREAS_PROGRAMADAS.md): avisa a las 24 h, 6 h y al vencer (una vez por etapa; si falla
 reintenta hasta 3 veces). Configuración: Centro fiscal → Contingencias → «Aviso por WhatsApp».
 
 - **CallMeBot (gratis):** cada número activa su clave con el bot y se pega en RemHub.
