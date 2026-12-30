@@ -38,3 +38,20 @@ test("el texto va escapado y sin productos lo dice", () => {
   assert.match(html, /«&lt;b&gt;»/);
   assert.match(stockSheetHtml({ ...base, rows: [] }), /No hay productos con unidades/);
 });
+
+test("sin lista elegida no hay precios; con lista sale precio, total por producto y valor de lo que hay", () => {
+  const rows = [row({ name: "OLLA", qty: 3, price: 53000 }), row({ name: "ROTA", qty: -2, price: 10000 }), row({ name: "NUEVA", qty: 4, price: 0 })];
+  const plain = stockSheetHtml({ ...base, rows });
+  assert.doesNotMatch(plain, /\$/);
+  assert.match(plain, /sin precios ni costos/);
+  const html = stockSheetHtml({ ...base, rows, priceLevel: 1 });
+  assert.match(html, /<th class="r">Precio P1<\/th><th class="r">Total<\/th>/);
+  assert.match(html, /<td class="r">\$53\.000<\/td><td class="r">\$159\.000<\/td>/);
+  assert.match(html, /<td class="r">\$10\.000<\/td><td class="r">\$0<\/td>/, "los negativos no suman valor");
+  assert.match(html, /Valor a precio P1 <b>\$159\.000<\/b>/);
+  assert.match(html, /Sin precio <b>1<\/b>/);
+  assert.match(html, /<td class="r m">—<\/td>/);
+  assert.match(html, /<td colspan="4">Total<\/td><td class="r">5<\/td><td><\/td><td class="r">\$159\.000<\/td>/);
+  assert.match(html, /con precios P1 del punto, sin costos/);
+  assert.doesNotMatch(html, /costo unit|Costo<\/th>/i);
+});

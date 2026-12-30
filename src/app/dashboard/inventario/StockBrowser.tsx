@@ -17,6 +17,7 @@ import { exportTable } from "@/lib/data/export-file";
 import { getDashboardStore } from "@/lib/store-utils";
 import { thumbUrl } from "@/lib/images/thumb";
 import { stockSheetHtml } from "./stock-sheet";
+import { mapLimit } from "@/lib/net/map-limit";
 
 type Row = {
   id: string; name: string; sku: string | null; barcode: string | null; image_url: string | null; active: boolean;
@@ -28,8 +29,43 @@ type Filters = {
   q: string; category: string; warehouse: string; status: string; low: number; cost: string; active: string; sort: string; pageSize: number;
   /** La hoja para verificar sale con fotos. */
   photos: boolean;
+  /** La hoja lleva el precio de venta del punto en esta lista (1 a 5); 0 = sin precios. */
+  prices: number;
 };
-const DEFAULTS: Filters = { q: "", category: "", warehouse: "", status: "all", low: 5, cost: "all", active: "active", sort: "name", pageSize: 25, photos: true };
+const DEFAULTS: Filters = { q: "", category: "", warehouse: "", status: "all", low: 5, cost: "all", active: "active", sort: "name", pageSize: 25, photos: true, prices: 0 };
+
+type PriceRow = { product_id?: string; id?: string; price_1: number; price_2: number; price_3: number; price_4: number; price_5: number };
+const fivePrices = (r: PriceRow) => [r.price_1, r.price_2, r.price_3, r.price_4, r.price_5].map((v) => Number(v ?? 0));
+
+/**
+ * Precios de venta de un punto (los que cobra su POS, sin promociones): el de su regla si la tiene; si no, el general
+ * del producto. Si algo falla, error: nunca se imprime un precio que no es el del punto.
+ */
+async function loadSheetPrices(storeId: string, pointId: string, ids: string[]): Promise<Map<string, number[]>> {
+  const sb = supabaseBrowser();
+  const out = new Map<string, number[]>();
+  // PostgREST corta en 1.000 filas: por tandas, en orden fijo.
+  for (let from = 0; from < 100_000; from += 1000) {
+    const { data, error } = await sb.rpc("erp_point_prices", { p_store: storeId, p_point: pointId }).order("product_id").range(from, from + 999);
+    if (error) throw error;
+    const rows = (data ?? []) as PriceRow[];
+    for (const r of rows) if (r.product_id) out.set(r.product_id, fivePrices(r));
+    if (rows.length < 1000) break;
+  }
+  const missing = ids.filter((id) => !out.has(id));
+  const chunks: string[][] = [];
+  for (let i = 0; i < missing.length; i += 200) chunks.push(missing.slice(i, i + 200));
+  const settled = await mapLimit(chunks, 4, async (chunk) => {
+    const { data, error } = await sb.from("products").select("id,price_1,price_2,price_3,price_4,price_5").in("id", chunk);
+    if (error) throw error;
+    return (data ?? []) as PriceRow[];
+  });
+  for (const r of settled) {
+    if (!r.ok) throw r.error instanceof Error ? r.error : new Error("No se pudieron leer los precios.");
+    for (const p of r.value) if (p.id) out.set(p.id, fivePrices(p));
+  }
+  return out;
+}
 const STORAGE = "remhub:stock-filters";
 
 const STATUS: Array<[string, string, string]> = [
@@ -176,6 +212,8 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
       if (!all) { w.close(); return; }
       const qtyOf = (r: Row) => Number(r.levels?.[warehouse] ?? r.qty);
       const rows = all.rows.filter((r) => f.status !== "all" || qtyOf(r) !== 0);
+      const level = f.prices >= 1 && f.prices <= 5 ? f.prices : 0;
+      const prices = level ? await loadSheetPrices(ctx.storeId, warehouse, rows.map((r) => r.id)) : null;
       logExport("existencias_hoja", rows.length, { lugar: whName ?? warehouse });
       if (all.total > all.rows.length) void toast(`Salen los primeros ${all.rows.length.toLocaleString("es-CO")} de ${all.total.toLocaleString("es-CO")} productos`, "warning", "Para la lista completa, imprime por categoría.");
       const now = new Date().toLocaleString("es-CO", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -187,8 +225,11 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
       ].filter(Boolean).join(" · ");
       w.document.open();
       w.document.write(stockSheetHtml({
-        place: whName ?? "", store: access?.store?.name ?? "", now, filters, photos: f.photos,
-        rows: rows.map((r) => ({ name: r.name, sku: r.sku, barcode: r.barcode, active: r.active, image: r.image_url, thumb: thumbUrl(r.image_url), qty: qtyOf(r) })),
+        place: whName ?? "", store: access?.store?.name ?? "", now, filters, photos: f.photos, priceLevel: level || null,
+        rows: rows.map((r) => ({
+          name: r.name, sku: r.sku, barcode: r.barcode, active: r.active, image: r.image_url, thumb: thumbUrl(r.image_url), qty: qtyOf(r),
+          price: prices ? prices.get(r.id)?.[level - 1] ?? null : null,
+        })),
       }));
       w.document.close();
     } catch (error) {
@@ -228,6 +269,12 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
               <label className="inline-flex items-center gap-1 text-xs" style={{ color: "var(--t-muted)" }}>
                 <input type="checkbox" checked={f.photos} onChange={(e) => patch({ photos: e.target.checked })} /> fotos
               </label>
+              <select value={f.prices} onChange={(e) => patch({ prices: Number(e.target.value) })} aria-label="Precios en la hoja"
+                className="rounded-lg border px-1.5 py-1 text-xs" style={{ borderColor: "var(--t-card-border)", background: "var(--t-bg-base)", color: "var(--t-text)" }}
+                title="Precio de venta del punto que sale en la hoja (como lo cobra su POS)">
+                <option value={0}>sin precios</option>
+                {[1, 2, 3, 4, 5].map((l) => <option key={l} value={l}>precios P{l}</option>)}
+              </select>
             </span>
           </ExportGate>
           <ExportGate><Btn variant="ghost" onClick={() => void exportCsv()}><span className="inline-flex items-center gap-1.5"><Download size={14} /> Excel</span></Btn></ExportGate>

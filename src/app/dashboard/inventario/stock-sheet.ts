@@ -1,6 +1,7 @@
 /**
  * Hoja para verificar el inventario de un punto o bodega (Inventario → Existencias → «Imprimir / PDF»):
- * lo que dice RemHub que hay, sin precios ni costos, con una casilla «Contado» y un ✓ por producto.
+ * lo que dice RemHub que hay, con una casilla «Contado» y un ✓ por producto. Nunca lleva costos; si se pide,
+ * lleva el precio de venta del punto en la lista elegida (P1 a P5) y el valor de lo que hay a ese precio.
  */
 
 export type SheetRow = {
@@ -8,26 +9,42 @@ export type SheetRow = {
   /** Foto original y su miniatura (si hay); si la miniatura falla, se usa la original. */
   image: string | null; thumb: string | null;
   qty: number;
+  /** Precio de venta del punto en la lista elegida (solo si la hoja va con precios). */
+  price?: number | null;
 };
 
-export type SheetInput = { place: string; store: string; now: string; filters: string; photos: boolean; rows: SheetRow[] };
+export type SheetInput = {
+  place: string; store: string; now: string; filters: string; photos: boolean; rows: SheetRow[];
+  /** Con precios del punto: la lista (1 a 5). Sin esto, la hoja no lleva precios. */
+  priceLevel?: number | null;
+};
 
 const e = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const num = (n: number) => n.toLocaleString("es-CO");
+const money = (n: number) => "$" + Math.round(n).toLocaleString("es-CO");
 
-export function stockSheetHtml({ place, store, now, filters, photos, rows }: SheetInput): string {
+export function stockSheetHtml({ place, store, now, filters, photos, rows, priceLevel }: SheetInput): string {
   const units = rows.reduce((t, r) => t + r.qty, 0);
   const negative = rows.filter((r) => r.qty < 0).length;
+  const priced = Boolean(priceLevel);
+  // El valor suma solo lo que hay (los negativos no restan) y solo lo que tiene precio.
+  const value = rows.reduce((t, r) => t + Math.max(r.qty, 0) * Number(r.price ?? 0), 0);
+  const noPrice = priced ? rows.filter((r) => !(Number(r.price) > 0)).length : 0;
+  const priceCells = (r: SheetRow) => {
+    if (!priced) return "";
+    const p = Number(r.price ?? 0);
+    return p > 0 ? `<td class="r">${money(p)}</td><td class="r">${money(Math.max(r.qty, 0) * p)}</td>` : '<td class="r m">—</td><td class="r m">—</td>';
+  };
   const photo = (r: SheetRow) => {
     if (!r.image) return "<td></td>";
     const src = r.thumb ?? r.image;
     return `<td><img src="${e(src)}" alt=""${r.thumb ? ` onerror="this.onerror=null;this.src='${e(r.image)}'"` : ""}></td>`;
   };
-  const body = rows.map((r, i) => `<tr><td class="m">${i + 1}</td>${photos ? photo(r) : ""}<td><b>${e(r.name)}</b>${r.active ? "" : ' <span class="m">(inactivo)</span>'}${r.barcode ? `<div class="m">${e(r.barcode)}</div>` : ""}</td><td>${e(r.sku)}</td><td class="r n${r.qty < 0 ? " neg" : ""}">${num(r.qty)}</td><td class="c"><span class="box"></span></td><td class="c"><span class="chk"></span></td></tr>`).join("");
+  const body = rows.map((r, i) => `<tr><td class="m">${i + 1}</td>${photos ? photo(r) : ""}<td><b>${e(r.name)}</b>${r.active ? "" : ' <span class="m">(inactivo)</span>'}${r.barcode ? `<div class="m">${e(r.barcode)}</div>` : ""}</td><td>${e(r.sku)}</td><td class="r n${r.qty < 0 ? " neg" : ""}">${num(r.qty)}</td>${priceCells(r)}<td class="c"><span class="box"></span></td><td class="c"><span class="chk"></span></td></tr>`).join("");
   const before = photos ? 4 : 3; // columnas antes de «Hay»
   const table = rows.length
-    ? `<table><thead><tr><th>#</th>${photos ? "<th></th>" : ""}<th>Producto</th><th>Ref.</th><th class="r">Hay</th><th class="c">Contado</th><th class="c">✓</th></tr></thead>
-      <tbody>${body}</tbody><tfoot><tr><td colspan="${before}">Total</td><td class="r">${num(units)}</td><td></td><td></td></tr></tfoot></table>`
+    ? `<table><thead><tr><th>#</th>${photos ? "<th></th>" : ""}<th>Producto</th><th>Ref.</th><th class="r">Hay</th>${priced ? `<th class="r">Precio P${priceLevel}</th><th class="r">Total</th>` : ""}<th class="c">Contado</th><th class="c">✓</th></tr></thead>
+      <tbody>${body}</tbody><tfoot><tr><td colspan="${before}">Total</td><td class="r">${num(units)}</td>${priced ? `<td></td><td class="r">${money(value)}</td>` : ""}<td></td><td></td></tr></tfoot></table>`
     : "<p><b>No hay productos con unidades en este lugar con estos filtros.</b></p>";
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Inventario-${e(place.replace(/\s+/g, "-"))}</title><style>
   @page{size:letter;margin:12mm}
@@ -48,10 +65,11 @@ export function stockSheetHtml({ place, store, now, filters, photos, rows }: She
 </style></head><body>
   <div class="top"><div><h1>Inventario de ${e(place)}</h1><div class="m">${e(store)}${store ? " · " : ""}Hoja para verificar que esté completo</div></div>
   <div class="r m">${e(now)}${filters ? `<br>${e(filters)}` : ""}</div></div>
-  <div class="sum"><span>Productos <b>${num(rows.length)}</b></span><span>Unidades <b>${num(units)}</b></span>${negative ? `<span class="neg">En negativo <b>${negative}</b></span>` : ""}</div>
+  <div class="sum"><span>Productos <b>${num(rows.length)}</b></span><span>Unidades <b>${num(units)}</b></span>${priced ? `<span>Valor a precio P${priceLevel} <b>${money(value)}</b></span>` : ""}${noPrice ? `<span class="neg">Sin precio <b>${noPrice}</b></span>` : ""}${negative ? `<span class="neg">En negativo <b>${negative}</b></span>` : ""}</div>
+  ${priced ? `<p class="m">Precios de venta de ${e(place)} en la lista P${priceLevel}, como los cobra su POS (sin promociones). «Total» = unidades × precio.</p>` : ""}
   <p class="m">«Hay» es lo que dice RemHub. Cuenta lo que hay de verdad: si coincide, marca ✓; si no, escribe en «Contado» lo que contaste.</p>
   ${table}
-  <p class="m" style="margin-top:10px;font-size:9px">RemHub · ${e(store)} · ${e(place)} · ${e(now)} · Documento para revisar existencias (sin precios ni costos).</p>
+  <p class="m" style="margin-top:10px;font-size:9px">RemHub · ${e(store)} · ${e(place)} · ${e(now)} · Documento para revisar existencias (${priced ? `con precios P${priceLevel} del punto, sin costos` : "sin precios ni costos"}).</p>
   <script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>
 </body></html>`;
 }

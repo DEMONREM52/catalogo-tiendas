@@ -2113,6 +2113,17 @@ export const RELEASES: Release[] = [
       { icon: "✅", text: "Revisan y marcan ✓ o escriben lo contado" },
     ],
   },
+  {
+    id: 205, date: "2026-12-30", title: "💲 La hoja del inventario, también con los precios del punto",
+    summary: "En Inventario → Existencias, junto a «Imprimir / PDF», el selector «sin precios / precios P1…P5» hace que la hoja salga con el precio de venta del punto en esa lista (el de su regla, como lo cobra su POS, sin promociones), el total de cada producto y el valor de todo lo que hay a ese precio. Los que no tienen precio se marcan. Nunca lleva costos.",
+    paths: ["/dashboard/inventario"],
+    demo: [
+      { icon: "📍", text: "Existencias → elige el punto" },
+      { icon: "💲", text: "Al lado de imprimir: «precios P1»" },
+      { icon: "🖨️", text: "«Imprimir / PDF»" },
+      { icon: "🧾", text: "Sale con precio, total y valor de todo" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
