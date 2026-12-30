@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CodeToggle } from "@/components/products/CodeToggle";
 import { useCodeSearch } from "@/lib/products/code-match";
 import { exactCodeSearch } from "@/lib/products/code-search";
-import { Download, Filter, RotateCcw, Search, X } from "lucide-react";
+import { Download, Filter, Printer, RotateCcw, Search, X } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Thumb } from "./LineEditor";
 import { Btn, Empty, Panel, errorMessage, inputClass, inputStyle, money, tableWrap, td, th, toast, type ErpCtx, type Warehouse } from "./shared";
@@ -14,6 +14,9 @@ import { SkeletonList } from "@/components/ui/Skeleton";
 import { searchDelay } from "@/lib/search-timing";
 import { ProductPhotoButton, photoFilterText } from "@/app/dashboard/PhotoSearchControls";
 import { exportTable } from "@/lib/data/export-file";
+import { getDashboardStore } from "@/lib/store-utils";
+import { thumbUrl } from "@/lib/images/thumb";
+import { stockSheetHtml } from "./stock-sheet";
 
 type Row = {
   id: string; name: string; sku: string | null; barcode: string | null; image_url: string | null; active: boolean;
@@ -23,8 +26,10 @@ type Result = { total: number; units: number; value: number | null; negative: nu
 
 type Filters = {
   q: string; category: string; warehouse: string; status: string; low: number; cost: string; active: string; sort: string; pageSize: number;
+  /** La hoja para verificar sale con fotos. */
+  photos: boolean;
 };
-const DEFAULTS: Filters = { q: "", category: "", warehouse: "", status: "all", low: 5, cost: "all", active: "active", sort: "name", pageSize: 25 };
+const DEFAULTS: Filters = { q: "", category: "", warehouse: "", status: "all", low: 5, cost: "all", active: "active", sort: "name", pageSize: 25, photos: true };
 const STORAGE = "remhub:stock-filters";
 
 const STATUS: Array<[string, string, string]> = [
@@ -78,24 +83,24 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
       .then(({ data: rows }) => setCategories((rows ?? []) as Array<{ id: string; name: string }>));
   }, [ctx.storeId]);
 
-  async function fetchPage(limit: number, offset: number): Promise<Result | null> {
+  async function fetchPage(limit: number, offset: number, over: Partial<Pick<Filters, "active">> = {}): Promise<Result | null> {
     // Casilla «Código»: solo el código exacto, en una sola página.
     if (codeOnly && f.q.trim()) {
       if (offset > 0) return { total: 0, units: 0, value: 0, negative: 0, out: 0, rows: [] };
-      const rows = await exactCodeSearch(ctx.storeId, f.q, async (t) => (await fetchPageFor(t, 50, 0))?.rows ?? []);
+      const rows = await exactCodeSearch(ctx.storeId, f.q, async (t) => (await fetchPageFor(t, 50, 0, over))?.rows ?? []);
       return {
         total: rows.length, units: rows.reduce((s, r) => s + r.qty, 0),
         value: rows.some((r) => r.cost_price === null) ? null : rows.reduce((s, r) => s + Math.max(r.qty, 0) * Number(r.cost_price), 0),
         negative: rows.filter((r) => r.qty < 0).length, out: rows.filter((r) => r.qty === 0).length, rows,
       };
     }
-    return fetchPageFor(f.q, limit, offset);
+    return fetchPageFor(f.q, limit, offset, over);
   }
 
-  async function fetchPageFor(q: string, limit: number, offset: number): Promise<Result | null> {
+  async function fetchPageFor(q: string, limit: number, offset: number, over: Partial<Pick<Filters, "active">> = {}): Promise<Result | null> {
     const { data: res, error } = await supabaseBrowser().rpc("erp_stock_browse", {
       p_store: ctx.storeId, p_q: q || null, p_category: f.category || null, p_warehouse: warehouse || null, p_status: f.status,
-      p_low: f.low, p_cost: f.cost, p_active: f.active, p_sort: f.sort, p_limit: limit, p_offset: offset,
+      p_low: f.low, p_cost: f.cost, p_active: over.active ?? f.active, p_sort: f.sort, p_limit: limit, p_offset: offset,
     });
     if (!error) return res as Result;
     if (/erp_stock_browse|Could not find the function|schema cache/i.test(error.message)) {
@@ -153,6 +158,47 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
     }
   }
 
+  const [printing, setPrinting] = useState(false);
+  /**
+   * Hoja para verificar el inventario de un punto: lo que dice el sistema que hay (sin precios ni costos), con una casilla
+   * «Contado» y un ✓ por producto. Sale con los filtros de la pantalla; con «Todos», solo lo que tiene unidades aquí.
+   * Los inactivos que tienen unidades también salen (están en el punto), salvo que se filtre por estado.
+   */
+  async function printSheet() {
+    if (!warehouse || printing) return;
+    // La ventana se abre ya (con el toque), si no el navegador la bloquea.
+    const w = window.open("", "_blank");
+    if (!w) return void toast("El navegador bloqueó la ventana", "warning", "Permite las ventanas emergentes de RemHub para imprimir.");
+    w.document.write("<p style=\"font:600 15px system-ui;padding:24px\">Preparando la hoja…</p>");
+    setPrinting(true);
+    try {
+      const [all, access] = await Promise.all([fetchPage(5000, 0, f.active === "active" ? { active: "all" } : {}), getDashboardStore().catch(() => null)]);
+      if (!all) { w.close(); return; }
+      const qtyOf = (r: Row) => Number(r.levels?.[warehouse] ?? r.qty);
+      const rows = all.rows.filter((r) => f.status !== "all" || qtyOf(r) !== 0);
+      logExport("existencias_hoja", rows.length, { lugar: whName ?? warehouse });
+      if (all.total > all.rows.length) void toast(`Salen los primeros ${all.rows.length.toLocaleString("es-CO")} de ${all.total.toLocaleString("es-CO")} productos`, "warning", "Para la lista completa, imprime por categoría.");
+      const now = new Date().toLocaleString("es-CO", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      const filters = [
+        f.q ? `Búsqueda: «${f.q}»` : "",
+        f.category ? `Categoría: ${categories.find((c) => c.id === f.category)?.name ?? ""}` : "",
+        f.status !== "all" ? STATUS.find(([k]) => k === f.status)?.[1] ?? "" : "",
+        f.active === "inactive" ? "Solo inactivos" : "",
+      ].filter(Boolean).join(" · ");
+      w.document.open();
+      w.document.write(stockSheetHtml({
+        place: whName ?? "", store: access?.store?.name ?? "", now, filters, photos: f.photos,
+        rows: rows.map((r) => ({ name: r.name, sku: r.sku, barcode: r.barcode, active: r.active, image: r.image_url, thumb: thumbUrl(r.image_url), qty: qtyOf(r) })),
+      }));
+      w.document.close();
+    } catch (error) {
+      w.close();
+      void toast("No se pudo armar la hoja", "error", errorMessage(error));
+    } finally {
+      setPrinting(false);
+    }
+  }
+
   const activeFilters = useMemo(() => {
     const chips: Array<[keyof Filters, string]> = [];
     if (f.category) chips.push(["category", `Categoría: ${categories.find((c) => c.id === f.category)?.name ?? "…"}`]);
@@ -171,9 +217,19 @@ export function StockBrowser({ ctx, warehouses }: { ctx: ErpCtx; warehouses: War
   return (
     <Panel
       title="Existencias por bodega"
-      subtitle={whName ? `Revisando: ${whName}. Los filtros de estado usan las cantidades de este lugar.` : "Filtra por lugar, categoría y estado. Solo se descarga la página que ves."}
+      subtitle={whName ? `Revisando: ${whName}. Los filtros de estado usan las cantidades de este lugar. «Imprimir / PDF» saca la hoja para verificarlo.` : "Filtra por lugar, categoría y estado. Elige un punto o bodega para imprimir su hoja de verificación."}
       actions={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <ExportGate>
+            <span className="inline-flex items-center gap-2" title={warehouse ? "Hoja para verificar el inventario de este lugar (sin precios ni costos). En la ventana de impresión elige «Guardar como PDF»." : "Primero elige el punto o la bodega"}>
+              <Btn variant="ghost" onClick={() => void printSheet()} disabled={!warehouse || printing}>
+                <span className="inline-flex items-center gap-1.5"><Printer size={14} /> {printing ? "Preparando…" : "Imprimir / PDF"}</span>
+              </Btn>
+              <label className="inline-flex items-center gap-1 text-xs" style={{ color: "var(--t-muted)" }}>
+                <input type="checkbox" checked={f.photos} onChange={(e) => patch({ photos: e.target.checked })} /> fotos
+              </label>
+            </span>
+          </ExportGate>
           <ExportGate><Btn variant="ghost" onClick={() => void exportCsv()}><span className="inline-flex items-center gap-1.5"><Download size={14} /> Excel</span></Btn></ExportGate>
         </div>
       }

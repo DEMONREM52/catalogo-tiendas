@@ -2102,6 +2102,17 @@ export const RELEASES: Release[] = [
       { icon: "💸", text: "Todos los precios bajan al momento" },
     ],
   },
+  {
+    id: 204, date: "2026-12-30", title: "🖨️ El inventario de un punto en PDF, para verificarlo",
+    summary: "En Inventario → Existencias, elige el punto o la bodega y toca «Imprimir / PDF»: sale una hoja con cada producto que tiene unidades ahí (foto, nombre, referencia y cuántas dice RemHub), una casilla «Contado» y un ✓ para revisar que esté completo. No lleva precios ni costos, respeta la búsqueda y la categoría que tengas, y en la ventana de impresión la guardas como PDF o la imprimes.",
+    paths: ["/dashboard/inventario"],
+    demo: [
+      { icon: "📦", text: "Inventario → Existencias" },
+      { icon: "📍", text: "Elige el punto" },
+      { icon: "🖨️", text: "«Imprimir / PDF» → Guardar como PDF" },
+      { icon: "✅", text: "Revisan y marcan ✓ o escriben lo contado" },
+    ],
+  },
 ];
 
 /** La novedad más reciente que trae este código (la versión que corre en la pestaña). */
