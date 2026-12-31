@@ -10,6 +10,9 @@ import { PRODUCTION_HOST } from "@/lib/share/origin";
  */
 export const runtime = "nodejs";
 
+// El mismo enlace da siempre el mismo QR: se dibuja una vez y la CDN lo repite (s-maxage) hasta el siguiente despliegue.
+const CACHE = "public, max-age=86400, s-maxage=2592000";
+
 function safePath(raw: string | null) {
   const p = (raw ?? "/instalar").trim();
   if (!p.startsWith("/") || p.startsWith("//") || p.length > 400 || /[\s<>"'\\]/.test(p)) return null;
@@ -46,11 +49,11 @@ export async function GET(request: Request) {
     return new Response(new Uint8Array(png), {
       headers: {
         "Content-Type": "image/png",
-        "Cache-Control": "public, max-age=86400",
+        "Cache-Control": CACHE,
         ...(params.get("download") ? { "Content-Disposition": `attachment; filename="qr-remhub.png"` } : {}),
       },
     });
   }
   const svg = await QRCode.toString(target, { ...options, type: "svg", width: size });
-  return new Response(svg, { headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=86400" } });
+  return new Response(svg, { headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": CACHE } });
 }

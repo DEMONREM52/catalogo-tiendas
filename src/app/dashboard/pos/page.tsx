@@ -2528,7 +2528,7 @@ export default function PosPage() {
                   ? `Prefijos: ${billingSettings.invoice_prefix ?? "FAC"} / ${billingSettings.remision_prefix ?? "REM"}`
                   : "Configura facturación para usar remisiones, facturas y Siigo.";
               })()}{" "}
-              <Link href="/dashboard/inventario" className="font-semibold underline" style={{ color: "var(--t-accent)" }}>Editar prefijos y puntos</Link>
+              <Link prefetch={false} href="/dashboard/inventario" className="font-semibold underline" style={{ color: "var(--t-accent)" }}>Editar prefijos y puntos</Link>
             </p>
           </div>
 

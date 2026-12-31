@@ -77,7 +77,7 @@ function FiscalCenter() {
           </div>
           <div className="flex gap-1 rounded-full border p-1 text-xs font-bold" style={{ borderColor: "var(--t-card-border)" }}>
             <span className="rounded-full px-4 py-2 text-white" style={{ background: "var(--t-accent)" }}>🏛️ Vista fiscal</span>
-            <Link href="/dashboard/operaciones" className="rounded-full px-4 py-2 transition hover:opacity-80" style={{ color: "var(--t-muted)" }}>
+            <Link prefetch={false} href="/dashboard/operaciones" className="rounded-full px-4 py-2 transition hover:opacity-80" style={{ color: "var(--t-muted)" }}>
               <Workflow size={13} className="mr-1 inline" /> Vista operativa
             </Link>
           </div>
@@ -126,7 +126,7 @@ function FiscalCenter() {
         </div>
       ) : null}
       {data && tab === "resumen" && data.points.length === 0 ? (
-        <Card><p className="text-sm">Aún no hay puntos de venta. <Link href="/dashboard/puntos" className="font-bold underline">Crea el primero</Link>.</p></Card>
+        <Card><p className="text-sm">Aún no hay puntos de venta. <Link prefetch={false} href="/dashboard/puntos" className="font-bold underline">Crea el primero</Link>.</p></Card>
       ) : null}
     </main>
   );

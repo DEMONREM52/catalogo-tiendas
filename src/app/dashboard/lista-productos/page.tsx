@@ -314,7 +314,7 @@ export default function ProductListPage() {
             {data.can_edit ? (
               <>
                 <Badge tone="good"><Pencil size={12} /> Puedes editar</Badge>
-                {canCreate ? <Link href="/dashboard/products/crear" className="inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold text-white shadow-lg transition hover:-translate-y-0.5" style={{ background: "linear-gradient(135deg, var(--t-accent), var(--t-accent2, var(--t-accent)))" }}>
+                {canCreate ? <Link prefetch={false} href="/dashboard/products/crear" className="inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold text-white shadow-lg transition hover:-translate-y-0.5" style={{ background: "linear-gradient(135deg, var(--t-accent), var(--t-accent2, var(--t-accent)))" }}>
                   <Plus size={16} /> Nuevo producto
                 </Link> : null}
               </>
@@ -515,7 +515,7 @@ export default function ProductListPage() {
                       {others.map((p) => <option key={p.id} value={p.id}>{p.kind === "point" ? "📍" : "🏬"} {p.name}</option>)}
                     </select>
                   </label>
-                  <Link href={`/dashboard/etiquetas?productos=${[...selected.keys()].slice(0, 150).map((id) => `${id}:${qtyOf(id)}`).join(",")}`}
+                  <Link prefetch={false} href={`/dashboard/etiquetas?productos=${[...selected.keys()].slice(0, 150).map((id) => `${id}:${qtyOf(id)}`).join(",")}`}
                     className="inline-flex h-11 shrink-0 items-center gap-1 rounded-xl border px-3 text-sm font-bold" style={{ borderColor: "var(--t-card-border)" }}
                     title="Imprimir etiquetas de estos productos con estas cantidades">
                     🏷️ <span className="hidden sm:inline">Etiquetas</span>
@@ -698,7 +698,7 @@ function ProductRow({ item, pointId, pointName, pointLabel, showCost, pricePoint
         </div>
       ) : null}
       {canEdit ? (
-        <Link
+        <Link prefetch={false}
           href={`/dashboard/products/${item.id}`}
           className="grid w-9 shrink-0 place-items-center rounded-r-2xl border-l opacity-60 transition hover:opacity-100 sm:w-10"
           style={{ borderColor: "var(--t-card-border)" }}

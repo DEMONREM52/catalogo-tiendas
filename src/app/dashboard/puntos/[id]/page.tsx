@@ -167,7 +167,7 @@ function PointDossier({ id }: { id: string }) {
 
   return (
     <main className="space-y-5">
-      <Link href="/dashboard/puntos" className="inline-flex items-center gap-1.5 text-sm font-semibold" style={{ color: "var(--t-muted)" }}><ArrowLeft size={15} /> Puntos</Link>
+      <Link prefetch={false} href="/dashboard/puntos" className="inline-flex items-center gap-1.5 text-sm font-semibold" style={{ color: "var(--t-muted)" }}><ArrowLeft size={15} /> Puntos</Link>
       <section className="rounded-[28px] border p-5 sm:p-6" style={{ borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-card-bg) 94%, transparent)" }}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -255,13 +255,13 @@ function PointDossier({ id }: { id: string }) {
             {canFiscal ? (
               <div className="flex flex-wrap justify-end gap-2">
                 {cfg.provider_account_id && access.can("fiscal_provider") ? <Button icon={<Wifi size={15} />} busy={busy === "test"} onClick={() => void testProvider()}>Probar conexión</Button> : null}
-                <Link href="/dashboard/fiscal?tab=contribuyentes" className="rounded-xl border px-3.5 py-2 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>Contribuyentes</Link>
-                <Link href="/dashboard/fiscal?tab=proveedor" className="rounded-xl border px-3.5 py-2 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>Proveedor</Link>
+                <Link prefetch={false} href="/dashboard/fiscal?tab=contribuyentes" className="rounded-xl border px-3.5 py-2 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>Contribuyentes</Link>
+                <Link prefetch={false} href="/dashboard/fiscal?tab=proveedor" className="rounded-xl border px-3.5 py-2 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>Proveedor</Link>
                 <Button variant="primary" busy={busy === "fiscal"} onClick={() => void saveFiscal()}>Guardar configuración fiscal</Button>
               </div>
             ) : null}
           </Card>
-          <SectionTitle title="Numeración del punto" subtitle="Resoluciones autorizadas para este punto." actions={<Link href="/dashboard/fiscal?tab=numeracion" className="text-sm font-bold underline">Administrar</Link>} />
+          <SectionTitle title="Numeración del punto" subtitle="Resoluciones autorizadas para este punto." actions={<Link prefetch={false} href="/dashboard/fiscal?tab=numeracion" className="text-sm font-bold underline">Administrar</Link>} />
           <div className="grid gap-3 lg:grid-cols-2">
             {(data.ranges ?? []).map((r) => <RangeCard key={r.id} r={r} points={[{ id: p.id, name: p.name }]} />)}
             {!data.ranges?.length ? <Notice tone="warn">Este punto no tiene numeración autorizada.</Notice> : null}
@@ -270,7 +270,7 @@ function PointDossier({ id }: { id: string }) {
             <Card>
               <p className="mb-2 text-sm font-black">Últimos documentos</p>
               {data.documents.recent.map((d) => (
-                <Link key={d.id} href={`/dashboard/fiscal?tab=documentos&q=${encodeURIComponent(d.full_number)}`} className="flex justify-between border-b py-1.5 text-sm last:border-0" style={{ borderColor: "var(--t-card-border)" }}>
+                <Link prefetch={false} key={d.id} href={`/dashboard/fiscal?tab=documentos&q=${encodeURIComponent(d.full_number)}`} className="flex justify-between border-b py-1.5 text-sm last:border-0" style={{ borderColor: "var(--t-card-border)" }}>
                   <span><b>{d.full_number}</b> · {d.customer_name ?? "Consumidor final"}</span><span>{fmtMoney(d.total)}</span>
                 </Link>
               ))}
@@ -281,7 +281,7 @@ function PointDossier({ id }: { id: string }) {
 
       {tab === "usuarios" && data.users ? (
         <Card className="space-y-3">
-          <SectionTitle title="Usuarios del punto" subtitle="Solo ven y operan este punto (o lo consultan si es un punto adicional)." actions={<Link href="/dashboard/store/users" className="text-sm font-bold underline">Crear o editar usuarios</Link>} />
+          <SectionTitle title="Usuarios del punto" subtitle="Solo ven y operan este punto (o lo consultan si es un punto adicional)." actions={<Link prefetch={false} href="/dashboard/store/users" className="text-sm font-bold underline">Crear o editar usuarios</Link>} />
           {data.users.map((u) => (
             <div key={u.user_id} className="rounded-xl border p-3" style={{ borderColor: "var(--t-card-border)" }}>
               <p className="flex flex-wrap items-center gap-2 text-sm font-bold">{u.name} <span className="text-xs font-normal opacity-70">@{u.username}</span> <Badge tone={u.home ? "good" : "info"}>{u.home ? "Punto principal" : "Consulta"}</Badge>{!u.active ? <Badge tone="bad">Inactivo</Badge> : null}</p>
@@ -311,7 +311,7 @@ function PointDossier({ id }: { id: string }) {
         <div className="grid gap-4 lg:grid-cols-2">
           {data.inventory ? (
             <Card>
-              <SectionTitle title="Inventario del punto" icon={<Boxes size={16} />} actions={<Link href="/dashboard/inventario" className="text-sm font-bold underline">Ver existencias</Link>} />
+              <SectionTitle title="Inventario del punto" icon={<Boxes size={16} />} actions={<Link prefetch={false} href="/dashboard/inventario" className="text-sm font-bold underline">Ver existencias</Link>} />
               <div className="grid grid-cols-2 gap-2">
                 <Stat label="Unidades" value={fmtNumber(data.inventory.units)} /><Stat label="Referencias" value={fmtNumber(data.inventory.skus)} />
                 <Stat label="Valor al costo" value={fmtMoney(data.inventory.value)} /><Stat label="Bajas / negativas" value={`${data.inventory.low} / ${data.inventory.negative}`} tone={data.inventory.negative ? "warn" : undefined} />

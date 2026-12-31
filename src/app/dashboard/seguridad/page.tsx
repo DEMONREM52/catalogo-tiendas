@@ -87,7 +87,7 @@ export default function SecurityPage() {
           <p className="mt-1 text-xs" style={{ color: "var(--t-muted)" }}>
             Recomendado: una vez al mes. Es un Excel con todo (productos, terceros, ventas, compras, cartera, inventario…) que guardas donde quieras: tu correo, Drive o una memoria.
           </p>
-          <Link href="/dashboard/datos" className="mt-3 inline-flex rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--t-cta)", color: "#0b0b0b" }}>⬇️ Bajar copia ahora</Link>
+          <Link prefetch={false} href="/dashboard/datos" className="mt-3 inline-flex rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--t-cta)", color: "#0b0b0b" }}>⬇️ Bajar copia ahora</Link>
           {SERVER_BACKUP_DAYS ? (
             <p className="mt-3 text-xs" style={{ color: "var(--t-muted)" }}>Además, el servidor guarda copias automáticas de los últimos {SERVER_BACKUP_DAYS} días.</p>
           ) : null}
@@ -102,7 +102,7 @@ export default function SecurityPage() {
             <li>{o.team.can_costs} persona(s) ven los costos</li>
           </ul>
           <p className="mt-2 text-xs" style={{ color: "var(--t-muted)" }}>Cuando alguien deje de trabajar contigo, desactívalo el mismo día. Cada persona con su propio usuario: nunca compartido.</p>
-          <Link href="/dashboard/store/users" className="mt-3 inline-flex rounded-full border px-4 py-2 text-sm font-bold" style={{ borderColor: "var(--t-card-border)" }}>👤 Revisar usuarios</Link>
+          <Link prefetch={false} href="/dashboard/store/users" className="mt-3 inline-flex rounded-full border px-4 py-2 text-sm font-bold" style={{ borderColor: "var(--t-card-border)" }}>👤 Revisar usuarios</Link>
           {o.changes.length ? (
             <div className="mt-3 text-xs" style={{ color: "var(--t-muted)" }}>
               <p className="font-bold">Últimos cambios de usuarios</p>
@@ -127,7 +127,7 @@ export default function SecurityPage() {
                 {verify.ok ? `✅ Intacta · ${Number(verify.checked ?? 0).toLocaleString("es-CO")} registros revisados` : verify.message ?? `⚠️ ${verify.breaks?.length ?? 0} punto(s) con la cadena rota: revisa la auditoría`}
               </span>
             ) : null}
-            <Link href="/dashboard/auditoria" className="text-sm font-bold underline">Abrir la auditoría</Link>
+            <Link prefetch={false} href="/dashboard/auditoria" className="text-sm font-bold underline">Abrir la auditoría</Link>
           </div>
         </section>
       ) : null}

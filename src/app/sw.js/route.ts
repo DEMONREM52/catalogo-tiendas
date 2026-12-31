@@ -8,8 +8,11 @@
  *   · Nunca guarda la API, datos de clientes, facturas, sesiones ni nada de Supabase.
  *     (Los datos de trabajo del POS los guarda la app en el equipo y se borran al cerrar sesión.)
  *   · Solo borra sus propias cachés antiguas («remhub-…»); no toca nada más del navegador.
+ *
+ * Se genera una vez por despliegue y sale de la CDN: los navegadores lo piden a cada rato para ver si cambió, y no
+ * depende de quién lo pida. Cada despliegue trae su propia copia con su versión.
  */
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 const VERSION =
   process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
@@ -175,7 +178,7 @@ export async function GET() {
     headers: {
       "Content-Type": "application/javascript; charset=utf-8",
       // El navegador debe revisar siempre si hay una versión nueva.
-      "Cache-Control": "no-cache, no-store, must-revalidate",
+      "Cache-Control": "public, max-age=0, must-revalidate",
       "Service-Worker-Allowed": "/",
     },
   });

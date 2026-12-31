@@ -150,7 +150,7 @@ export function AlertRow({ alert, onNavigate, unseen, compact }: { alert: StoreA
   const severity = SEVERITY[alert.severity];
   if (compact) {
     return (
-      <Link
+      <Link prefetch={false}
         href={alert.href}
         onClick={onNavigate}
         className="group relative flex items-start gap-3 overflow-hidden rounded-2xl border p-3 pl-3.5 transition active:scale-[0.99] hover:-translate-y-px"
@@ -173,7 +173,7 @@ export function AlertRow({ alert, onNavigate, unseen, compact }: { alert: StoreA
     );
   }
   return (
-    <Link
+    <Link prefetch={false}
       href={alert.href}
       onClick={onNavigate}
       className="flex items-start gap-3 rounded-2xl p-2.5 transition hover:bg-[color:var(--t-card-bg-soft)]"

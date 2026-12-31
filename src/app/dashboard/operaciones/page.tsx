@@ -9,6 +9,7 @@ import {
   ShoppingCart, Truck, Wallet, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { startPoll } from "@/lib/net/poll";
 import { getDashboardStore } from "@/lib/store-utils";
 import { fold } from "@/lib/fuzzy-search";
 import { useSearchValue } from "@/lib/search-timing";
@@ -146,11 +147,9 @@ export default function OperationsPage() {
   useEffect(() => { seen.current = null; void load(); }, [load]);
   // En vivo: se actualiza solo cada 45 s con la pestaña a la vista, y al volver a ella.
   useEffect(() => {
-    const tick = window.setInterval(() => { setNow(Date.now()); if (document.visibilityState === "visible") void load(); }, REFRESH_MS);
+    const poll = startPoll(() => { setNow(Date.now()); return load(); }, { every: REFRESH_MS, minGap: 10_000, firstDelay: null });
     const clock = window.setInterval(() => setNow(Date.now()), 15_000);
-    const onVis = () => { if (document.visibilityState === "visible") void load(); };
-    document.addEventListener("visibilitychange", onVis);
-    return () => { window.clearInterval(tick); window.clearInterval(clock); document.removeEventListener("visibilitychange", onVis); };
+    return () => { poll.stop(); window.clearInterval(clock); };
   }, [load]);
 
   const k = data?.kpis ?? {};
@@ -287,7 +286,7 @@ export default function OperationsPage() {
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
               {tiles.filter((t) => t.show).map((t, i) => (
                 <motion.div key={t.label} initial={{ opacity: 0, y: 12, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.04 * i }} whileHover={{ y: -3 }}>
-                  <Link href={t.href} className="group relative flex h-full flex-col overflow-hidden rounded-2xl border p-3.5" style={{ ...card, borderColor: t.alert ? t.color : "var(--t-card-border)" }}>
+                  <Link prefetch={false} href={t.href} className="group relative flex h-full flex-col overflow-hidden rounded-2xl border p-3.5" style={{ ...card, borderColor: t.alert ? t.color : "var(--t-card-border)" }}>
                     <span className="absolute inset-x-0 top-0 h-1" style={{ background: t.color, opacity: t.value ? 1 : 0.3 }} />
                     <span className="flex items-center justify-between">
                       <span className="grid h-9 w-9 place-items-center rounded-xl" style={{ background: `color-mix(in oklab, ${t.color} 16%, transparent)`, color: t.color }}><t.icon size={17} /></span>
@@ -307,7 +306,7 @@ export default function OperationsPage() {
           <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
             {actions.filter((a) => a.show).map((a, i) => (
               <motion.div key={a.label} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.03 * i }} className="shrink-0">
-                <Link href={a.href} className="inline-flex items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-sm font-bold transition hover:-translate-y-0.5 active:scale-95" style={card}>
+                <Link prefetch={false} href={a.href} className="inline-flex items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-sm font-bold transition hover:-translate-y-0.5 active:scale-95" style={card}>
                   <span className="grid h-7 w-7 place-items-center rounded-lg text-white" style={{ background: a.color }}><a.icon size={15} /></span>
                   {a.label}
                   {a.key ? <kbd className="hidden rounded border px-1.5 text-[10px] font-semibold lg:inline" style={{ borderColor: "var(--t-card-border)", color: "var(--t-muted)" }}>{a.key}</kbd> : null}
@@ -428,7 +427,7 @@ function Row({ it, now, index, fresh }: { it: FeedItem; now: number; index: numb
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, backgroundColor: fresh ? "rgba(139,92,246,.12)" : "rgba(0,0,0,0)" }} exit={{ opacity: 0 }}
       transition={{ delay: Math.min(index, 12) * 0.02 }} className="rounded-2xl">
-      {external ? <a href={it.href} target="_blank" rel="noopener noreferrer" className={cls}>{body}</a> : <Link href={it.href} className={cls}>{body}</Link>}
+      {external ? <a href={it.href} target="_blank" rel="noopener noreferrer" className={cls}>{body}</a> : <Link prefetch={false} href={it.href} className={cls}>{body}</Link>}
     </motion.li>
   );
 }

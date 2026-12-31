@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Copy, ExternalLink, MessageCircle, PenLine } from "lucide-react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { onReturn } from "@/lib/net/poll";
 import { cop, rpcError, swalTheme } from "./shared";
 
 type Sig = { role: "prepared" | "approved" | "beneficiary"; beneficiary_id: string | null; name: string; doc: string | null; signature: string; at: string; ip: string | null };
@@ -38,9 +39,8 @@ export function SettlementSigns({ id, number, status, lines, preparedBy, pointNa
   }, [id]);
   useEffect(() => {
     const t = window.setTimeout(() => void load(), 0);
-    const onFocus = () => void load();
-    window.addEventListener("focus", onFocus);
-    return () => { window.clearTimeout(t); window.removeEventListener("focus", onFocus); };
+    const off = onReturn(load, 3000);
+    return () => { window.clearTimeout(t); off(); };
   }, [load]);
 
   async function link(): Promise<string | null> {

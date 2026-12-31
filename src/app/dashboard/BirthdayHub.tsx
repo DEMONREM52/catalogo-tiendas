@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { startPoll } from "@/lib/net/poll";
 
 /**
  * Cumpleaños del equipo 🎂 (20261251): botón en el encabezado con lo que viene, celebración a pantalla completa
@@ -181,8 +182,8 @@ export function BirthdayHub({ storeId }: { storeId: string }) {
       else if (forced) setPanel(true);
       else if (tomorrow.length && !store.get(`${k}:t`)) { store.set(`${k}:t`, "1"); setBanner(tomorrow); }
     });
-    const t = window.setInterval(() => void load(), 30 * 60_000);
-    return () => { alive = false; window.clearInterval(t); };
+    const poll = startPoll(load, { every: 30 * 60_000, minGap: 15 * 60_000, firstDelay: null });
+    return () => { alive = false; poll.stop(); };
   }, [load, storeId]);
 
   const today = items.filter((b) => b.days_left === 0);

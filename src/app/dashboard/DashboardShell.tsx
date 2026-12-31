@@ -960,7 +960,7 @@ export default function DashboardShell({
           {/* Acciones derecha */}
           <div className="ml-auto flex flex-wrap items-center gap-1.5">
             {role === "store" && canOpen("products") ? (
-              <Link
+              <Link prefetch={false}
                 href="/dashboard/social"
                 aria-label="Mis catálogos"
                 title="Mis catálogos"

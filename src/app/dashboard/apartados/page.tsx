@@ -96,7 +96,7 @@ export default function LayawaysPage() {
           <h1 className="text-2xl font-black">📌 Apartados y cotizaciones</h1>
           <p className="hidden sm:block text-sm" style={{ color: "var(--t-muted)" }}>Se crean desde el POS con «📌 Apartar» o «📝 Cotizar».</p>
         </div>
-        <Link href="/dashboard/pos" className="rounded-xl px-4 py-2 text-sm font-bold text-white" style={{ background: "var(--t-cta)" }}>💳 Ir al POS</Link>
+        <Link prefetch={false} href="/dashboard/pos" className="rounded-xl px-4 py-2 text-sm font-bold text-white" style={{ background: "var(--t-cta)" }}>💳 Ir al POS</Link>
       </header>
       <nav className="flex w-fit gap-1 rounded-full border p-1 text-sm font-bold" style={{ borderColor: "var(--t-card-border)" }}>
         <button type="button" onClick={() => setTab("layaways")} className="rounded-full px-4 py-2" style={tab === "layaways" ? { background: "var(--t-accent)", color: "#fff" } : { color: "var(--t-muted)" }}>Apartados</button>
@@ -129,7 +129,7 @@ export default function LayawaysPage() {
                   {l.status === "open" || l.status === "delivering" ? (
                     <div className="mt-3 flex flex-wrap gap-2 text-xs">
                       {l.balance > 0 ? <button type="button" onClick={() => void pay(l)} className="rounded-lg px-3 py-1.5 font-bold text-white" style={{ background: "var(--t-cta)" }}>💵 Abonar</button> : null}
-                      {l.balance <= 0 ? <Link href={`/dashboard/pos?apartado=${l.id}`} className="rounded-lg px-3 py-1.5 font-bold text-white" style={{ background: "#16a34a" }}>📦 Entregar</Link> : null}
+                      {l.balance <= 0 ? <Link prefetch={false} href={`/dashboard/pos?apartado=${l.id}`} className="rounded-lg px-3 py-1.5 font-bold text-white" style={{ background: "#16a34a" }}>📦 Entregar</Link> : null}
                       {wa(l.customer_phone, "") ? <a href={wa(l.customer_phone, `Hola ${l.customer_name.split(" ")[0]}! Te recordamos tu apartado #${l.number} en ${store?.name}: saldo ${money(l.balance)}${l.days_left >= 0 ? `, te lo guardamos hasta el ${dmy(l.due_date)}` : ""}.`)!} target="_blank" rel="noreferrer" className="rounded-lg border px-3 py-1.5 font-semibold" style={{ borderColor: "var(--t-card-border)" }}>💬 Recordar</a> : null}
                       {l.status === "open" ? <button type="button" onClick={() => void cancel(l)} className="rounded-lg px-3 py-1.5 font-semibold text-red-500">Anular</button> : null}
                     </div>
@@ -157,7 +157,7 @@ export default function LayawaysPage() {
                   <div className="mt-2 flex flex-wrap gap-2 text-xs">
                     <a href={`/documento/cotizacion/${q.token}`} target="_blank" rel="noreferrer" className="rounded-lg border px-3 py-1.5 font-semibold" style={{ borderColor: "var(--t-card-border)" }}>📄 Ver</a>
                     <a href={link ?? `https://wa.me/?text=${encodeURIComponent(`Cotización #${q.number} de ${store?.name}: ${url}`)}`} target="_blank" rel="noreferrer" className="rounded-lg px-3 py-1.5 font-bold text-white" style={{ background: "#16a34a" }}>💬 Enviar</a>
-                    {q.status === "open" ? <Link href={`/dashboard/pos?cotizacion=${q.id}`} className="rounded-lg px-3 py-1.5 font-bold text-white" style={{ background: "var(--t-cta)" }}>💳 Vender</Link> : null}
+                    {q.status === "open" ? <Link prefetch={false} href={`/dashboard/pos?cotizacion=${q.id}`} className="rounded-lg px-3 py-1.5 font-bold text-white" style={{ background: "var(--t-cta)" }}>💳 Vender</Link> : null}
                     {q.status === "open" ? <button type="button" onClick={() => void cancelQuote(q)} className="rounded-lg px-3 py-1.5 font-semibold text-red-500">Anular</button> : null}
                   </div>
                 </div>

@@ -430,7 +430,7 @@ export default function ReportsDashboard({ storeId, points }: { storeId: string;
                   return (
                     <motion.li key={i} initial={{ opacity: 0, x: -10 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.05 }}>
                       {ins.href ? (
-                        <Link href={ins.href} className="flex items-center gap-3 rounded-2xl border p-2.5 transition hover:-translate-y-0.5" style={{ borderColor: "var(--t-card-border)", borderLeft: `3px solid ${TONE[ins.tone]}` }}>{body}</Link>
+                        <Link prefetch={false} href={ins.href} className="flex items-center gap-3 rounded-2xl border p-2.5 transition hover:-translate-y-0.5" style={{ borderColor: "var(--t-card-border)", borderLeft: `3px solid ${TONE[ins.tone]}` }}>{body}</Link>
                       ) : (
                         <div className="flex items-center gap-3 rounded-2xl border p-2.5" style={{ borderColor: "var(--t-card-border)", borderLeft: `3px solid ${TONE[ins.tone]}` }}>{body}</div>
                       )}
@@ -580,7 +580,7 @@ export default function ReportsDashboard({ storeId, points }: { storeId: string;
                   </div>
                 ))}
               </div>
-              <Link href="/dashboard/inventario" className="mt-3 inline-block text-xs font-semibold underline">Ir a inventario →</Link>
+              <Link prefetch={false} href="/dashboard/inventario" className="mt-3 inline-block text-xs font-semibold underline">Ir a inventario →</Link>
             </Fold>
 
             {report.payables ? (
@@ -651,7 +651,7 @@ export default function ReportsDashboard({ storeId, points }: { storeId: string;
                   <b>{report.pending_orders.count}</b> pedidos abiertos por <b>{formatMoney(report.pending_orders.total)}</b>
                   {report.pending_orders.oldest ? <span style={{ color: "var(--t-muted)" }}> · el más antiguo del {new Date(report.pending_orders.oldest).toLocaleDateString("es-CO", { day: "numeric", month: "long" })}</span> : null}
                 </p>
-                <Link href="/dashboard/pedidos" className="rounded-xl px-3 py-2 text-xs font-bold text-white" style={{ background: "var(--t-cta)" }}>Revisar pedidos</Link>
+                <Link prefetch={false} href="/dashboard/pedidos" className="rounded-xl px-3 py-2 text-xs font-bold text-white" style={{ background: "var(--t-cta)" }}>Revisar pedidos</Link>
               </div>
             </Fold>
           </div>

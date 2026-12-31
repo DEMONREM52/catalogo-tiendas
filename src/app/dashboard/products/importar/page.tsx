@@ -346,13 +346,13 @@ export default function ImportProductsPage() {
           <h1 className="text-2xl font-black">📥 Importar o actualizar productos desde Excel</h1>
           <p className="hidden sm:block text-sm" style={{ color: "var(--t-muted)" }}>Crea productos nuevos o cambia precios y datos de muchos a la vez. Nada se cambia sin que veas antes y después.</p>
         </div>
-        <Link href="/dashboard/products" className="rounded-xl border px-3 py-2 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>← Volver a productos</Link>
+        <Link prefetch={false} href="/dashboard/products" className="rounded-xl border px-3 py-2 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>← Volver a productos</Link>
       </header>
 
       <section className="grid gap-3 rounded-2xl border p-4 md:grid-cols-[1fr_auto]" style={box}>
         <div className="space-y-1 text-sm">
           <p><b>Crear:</b> descarga la plantilla, llénala y súbela.</p>
-          <p><b>Actualizar:</b> exporta tus productos en <Link href="/dashboard/datos" className="font-semibold underline">Importar y exportar</Link>, cambia lo que quieras en Excel y súbelo aquí.</p>
+          <p><b>Actualizar:</b> exporta tus productos en <Link prefetch={false} href="/dashboard/datos" className="font-semibold underline">Importar y exportar</Link>, cambia lo que quieras en Excel y súbelo aquí.</p>
           <p className="text-xs" style={{ color: "var(--t-muted)" }}>El producto se reconoce por su ID de RemHub, la referencia o el código de barras (nunca por el nombre). Las unidades y el costo entran como un ingreso de factura.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

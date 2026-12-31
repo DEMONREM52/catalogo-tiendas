@@ -589,7 +589,7 @@ export default function BillingSettingsPage() {
 
   return (
     <main className="space-y-6">
-      <Link href="/dashboard/fiscal" className="flex items-start gap-3 rounded-2xl border p-4 text-sm transition hover:-translate-y-0.5" style={{ borderColor: "color-mix(in oklab, var(--t-accent) 40%, var(--t-card-border))", background: "color-mix(in oklab, var(--t-accent) 10%, transparent)" }}>
+      <Link prefetch={false} href="/dashboard/fiscal" className="flex items-start gap-3 rounded-2xl border p-4 text-sm transition hover:-translate-y-0.5" style={{ borderColor: "color-mix(in oklab, var(--t-accent) 40%, var(--t-card-border))", background: "color-mix(in oklab, var(--t-accent) 10%, transparent)" }}>
         <span className="text-xl">🏛️</span>
         <span>
           <b>Facturación electrónica por punto:</b> contribuyentes (NIT), resoluciones, proveedor tecnológico con credenciales cifradas y documentos electrónicos ahora están en el <b>Centro fiscal</b>. Esta página conserva los datos del comprobante y la integración anterior.

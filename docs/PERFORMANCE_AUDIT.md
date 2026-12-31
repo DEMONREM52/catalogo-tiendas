@@ -4,6 +4,37 @@ Historial verificable: cada ronda dice qué se midió, cómo, qué cambió y qu�
 
 ---
 
+## Ronda 3 · 2026-12-31 · Consumo de Vercel
+
+Motivo: Vercel pausó el proyecto. La causa exacta (qué límite) no se confirmó: falta mirar Usage en Vercel.
+
+### Lo encontrado y lo que cambió
+
+| Qué gastaba | Antes | Ahora |
+|---|---|---|
+| Revisión de conexión (`net/status.ts`) | Cada pestaña llamaba cada minuto a `/manifest.webmanifest` (función + proxy), también oculta | Se pregunta a la base; RemHub solo si la base falla, con un ícono fijo. Con todo bien y la pestaña oculta, nada |
+| Páginas del panel | 38 dinámicas, porque `dashboard/layout.tsx` leía una cookie para el manifest (DashboardShell ya lo ponía) | 35 fijas en la CDN; quedan dinámicas las 3 de detalle `[id]` |
+| `/sw.js` | Función en cada revisión: al volver a la pestaña y cada hora | Fijo por despliegue; como mucho cada 15 min al volver |
+| `/manifest.webmanifest` y `/api/qr` | Función en cada petición sin caché del navegador | La CDN repite la respuesta (`s-maxage`) |
+| Enlaces del panel | 67 precargaban su página al verse | `prefetch={false}` |
+| Campana del admin | 2 funciones por minuto, también oculta | Cada 5 min y solo a la vista |
+| Estado de pago del pedido | Cada 5 s, también oculta | Cada 5 s solo a la vista; al volver, enseguida |
+
+Base de datos: `useLiveStock` releía todas las existencias cada minuto y dos veces al volver a la ventana. Ahora, una vez al volver (mínimo 10 s) y cada 5 min cuando ya se comprobó que los cambios llegan en vivo. Las demás revisiones sueltas pasaron a `startPoll` / `onReturn`.
+
+### Cómo se comprobó
+
+- `npm test` (488), `tsc`, build de producción (presupuesto de JS cumplido) y ESLint sin avisos nuevos.
+- `next start` local con Chrome y una base simulada: 66 s con todo bien = 0 llamadas a RemHub; base caída = sí se prueba; al volver se recupera. Sin errores en el navegador en las páginas públicas abiertas.
+- **No probado:** el panel con una sesión real, el POS vendiendo, la app instalada en un iPhone ni el consumo real en Vercel.
+
+### Pendiente
+
+- Mirar en Vercel → Usage qué límite se superó y comparar a la semana de desplegar.
+- `erp_stock_levels`: ninguna migración de este repositorio la agrega a `supabase_realtime`. Si no está publicada, «Existencias en vivo» no recibe cambios y se sigue releyendo cada minuto. Se ve en el bloque `realtime` de `consulta_rendimiento_4.sql`.
+
+---
+
 ## Ronda 2 · 2026-11-26
 
 ### Cómo se midió

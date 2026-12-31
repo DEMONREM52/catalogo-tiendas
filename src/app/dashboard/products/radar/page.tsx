@@ -8,6 +8,7 @@ import { AnimatePresence, m as motion } from "framer-motion";
 import { ClipboardList, Download, ExternalLink, Eye, EyeOff, Loader2, Megaphone, Radar, RefreshCw, Search, Settings, Tag, X, Zap } from "lucide-react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { onReturn } from "@/lib/net/poll";
 import { getDashboardStore } from "@/lib/store-utils";
 import { useSearchValue } from "@/lib/search-timing";
 import { downloadXlsx } from "@/lib/data/xlsx";
@@ -159,10 +160,7 @@ export default function ProductRadarPage() {
      
     void load();
     // Al volver de editar en la otra ventana, se actualiza solo.
-    const onVis = () => { if (document.visibilityState === "visible") void load(); };
-    window.addEventListener("focus", onVis);
-    document.addEventListener("visibilitychange", onVis);
-    return () => { window.removeEventListener("focus", onVis); document.removeEventListener("visibilitychange", onVis); };
+    return onReturn(load, 3000);
   }, [load]);
 
   useEffect(() => {

@@ -230,7 +230,7 @@ export function NotificationSettings({ open, onClose, storeId, points }: { open:
                         </button>
                       ) : null}
                       {push === "needs-install" ? (
-                        <Link href="/instalar" className="rounded-full px-4 py-2 text-sm font-bold text-white" style={{ background: "#0ea5e9" }}>Cómo instalar RemHub</Link>
+                        <Link prefetch={false} href="/instalar" className="rounded-full px-4 py-2 text-sm font-bold text-white" style={{ background: "#0ea5e9" }}>Cómo instalar RemHub</Link>
                       ) : null}
                     </div>
                     <PushDiagnostics storeId={storeId} onChanged={() => void getPushState().then(setPush)} />

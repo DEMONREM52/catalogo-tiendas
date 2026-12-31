@@ -25,7 +25,7 @@ export function CashStatusChip({ storeId, pointId }: { storeId?: string; pointId
   }, [storeId, pointId, can]);
   if (!state) return null;
   return (
-    <Link href="/dashboard/caja" className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold"
+    <Link prefetch={false} href="/dashboard/caja" className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold"
       style={state.open ? { borderColor: "color-mix(in oklab, #22c55e 45%, transparent)" } : { borderColor: "color-mix(in oklab, #f59e0b 60%, transparent)", color: "#f59e0b" }}>
       {state.open ? `💵 Caja abierta · ${Math.round(state.expected ?? 0).toLocaleString("es-CO")}` : "💵 Caja cerrada · ábrela"}
     </Link>

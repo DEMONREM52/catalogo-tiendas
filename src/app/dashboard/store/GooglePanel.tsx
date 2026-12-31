@@ -107,7 +107,7 @@ export function GooglePanel({ storeId, storeSlug, canEdit }: { storeId: string; 
                     <button type="button" onClick={() => void navigator.clipboard.writeText(url)} className="rounded-lg border px-2 py-0.5" style={{ borderColor: "var(--t-card-border)" }}>Copiar</button>
                   </div>
                   {missingBits.length ? (
-                    <p className="mt-1" style={{ color: "#f59e0b" }}>Le falta: {missingBits.join(", ")}. <Link href="/dashboard/social" className="underline">Complétalo en Mis catálogos → Contacto</Link>.</p>
+                    <p className="mt-1" style={{ color: "#f59e0b" }}>Le falta: {missingBits.join(", ")}. <Link prefetch={false} href="/dashboard/social" className="underline">Complétalo en Mis catálogos → Contacto</Link>.</p>
                   ) : <p className="mt-1" style={{ color: "#22c55e" }}>✓ Completo</p>}
                 </li>
               );
@@ -135,7 +135,7 @@ export function GooglePanel({ storeId, storeSlug, canEdit }: { storeId: string; 
                   <img src={p.image} alt="" className="h-8 w-8 shrink-0 rounded-lg object-cover" loading="lazy" />
                 ) : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg" style={{ background: "var(--t-card-border)" }}>📷</span>}
                 <span className="min-w-0 flex-1"><b className="block truncate">{p.name}</b><span style={{ color: "#f59e0b" }}>{p.issues.join(" · ")}</span></span>
-                {canEdit ? <Link href={`/dashboard/products/${p.id}`} className="shrink-0 rounded-lg border px-2 py-1 font-semibold" style={{ borderColor: "var(--t-card-border)" }}>Mejorar</Link> : null}
+                {canEdit ? <Link prefetch={false} href={`/dashboard/products/${p.id}`} className="shrink-0 rounded-lg border px-2 py-1 font-semibold" style={{ borderColor: "var(--t-card-border)" }}>Mejorar</Link> : null}
               </li>
             ))}
           </ul>

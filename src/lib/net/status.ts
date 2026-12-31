@@ -1,10 +1,15 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { reach } from "./reach";
 
 /**
  * Estado real de la conexión. `navigator.onLine` solo dice si hay red (wifi conectado sin internet
- * también cuenta como «en línea»), así que se confirma con una petición pequeña a RemHub.
+ * también cuenta como «en línea»), así que se confirma con una petición pequeña.
+ *
+ * Primero se le pregunta a la base: si contesta, hay internet y no hace falta nada más. Solo si no contesta (o tarda)
+ * se prueba RemHub, con un ícono fijo de la CDN, para saber si falla el internet o la base. Antes cada pestaña llamaba
+ * cada minuto a /manifest.webmanifest, que ejecuta una función de Vercel, incluso con la pestaña oculta.
  *
  * Además se mide la BASE DE DATOS (20261242, remhub_ping): puede haber internet y que Supabase no conteste.
  *   db "ok"    · responde normal
@@ -29,6 +34,7 @@ const listeners = new Set<() => void>();
 let started = false;
 let timer: number | undefined;
 let dbFails = 0;
+let lastCheck = 0;
 
 function set(next: Partial<NetState>) {
   const online = next.online ?? state.online;
@@ -46,7 +52,7 @@ async function probe(): Promise<boolean> {
   try {
     const ctrl = new AbortController();
     const t = window.setTimeout(() => ctrl.abort(), 6000);
-    const res = await fetch(`/manifest.webmanifest?ping=${Date.now()}`, { method: "HEAD", cache: "no-store", signal: ctrl.signal });
+    const res = await fetch(`/icons/remhub-192.png?ping=${Date.now()}`, { method: "HEAD", cache: "no-store", signal: ctrl.signal });
     window.clearTimeout(t);
     return res.ok || res.status < 500;
   } catch {
@@ -84,13 +90,18 @@ export async function checkConnection() {
     return false;
   }
   set({ checking: true, simulated: false });
-  const ok = await probe();
+  lastCheck = Date.now();
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    set({ online: false, checking: false });
+    schedule();
+    return false;
+  }
+  const { ok, ms } = await reach(probeDb, probe);
   if (!ok) {
     set({ online: false, checking: false });
     schedule();
     return false;
   }
-  const ms = await probeDb();
   if (ms === null) {
     dbFails++;
     set({ online: true, checking: false, db: dbFails >= 2 ? "down" : "slow", dbMs: null });
@@ -104,6 +115,9 @@ export async function checkConnection() {
 
 function schedule() {
   window.clearTimeout(timer);
+  // Con todo bien y la pestaña oculta no se pregunta nada: al volver a ella se revisa. Si algo falla se sigue
+  // revisando aunque esté oculta, para enviar las ventas sin conexión apenas vuelva.
+  if (state.online && state.db === "ok" && document.visibilityState !== "visible") return;
   // Sin conexión o con la base fallando se revisa seguido; con todo bien, cada minuto.
   const soon = !state.online ? 8_000 : state.db === "slow" || state.db === "down" ? (dbFails === 1 ? 3_000 : 10_000) : 60_000;
   timer = window.setTimeout(() => void checkConnection(), soon);
@@ -139,7 +153,10 @@ function start() {
     if (!state.online || state.db !== "ok") void checkConnection();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") void checkConnection();
+    if (document.visibilityState !== "visible") return;
+    // Cambiar de pestaña a cada rato no repite la revisión si la última salió bien hace poco.
+    if (state.online && state.db === "ok" && Date.now() - lastCheck < 20_000) schedule();
+    else void checkConnection();
   });
   // Primera revisión de la base apenas abre la app.
   window.setTimeout(() => void checkConnection(), 1500);

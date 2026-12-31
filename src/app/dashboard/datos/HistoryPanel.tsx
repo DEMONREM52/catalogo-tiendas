@@ -70,7 +70,7 @@ export default function HistoryPanel({ access }: { access: Access }) {
     <section className="space-y-3">
       <div className="rounded-2xl border p-4 text-sm" style={card}>
         <p className="font-black">🕘 Actualizaciones de productos por Excel</p>
-        <p className="text-xs" style={{ color: "var(--t-muted)" }}>Las últimas 50. Las descargas y todo lo demás quedan en <Link href="/dashboard/auditoria" className="underline">Auditoría</Link>.</p>
+        <p className="text-xs" style={{ color: "var(--t-muted)" }}>Las últimas 50. Las descargas y todo lo demás quedan en <Link prefetch={false} href="/dashboard/auditoria" className="underline">Auditoría</Link>.</p>
       </div>
       {state === "missing" ? <p className="rounded-2xl border p-4 text-sm text-amber-500" style={card}>Falta correr en Supabase la migración 20261353_actualizar_productos_excel.sql.</p> : null}
       {state === "denied" ? <p className="rounded-2xl border p-4 text-sm" style={card}>Para ver el historial necesitas el permiso <b>Importar productos</b>.</p> : null}

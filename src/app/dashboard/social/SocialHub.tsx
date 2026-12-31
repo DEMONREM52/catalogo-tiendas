@@ -42,7 +42,7 @@ export default function SocialHub() {
         <div className="rounded-3xl p-6 text-white" style={{ background: "linear-gradient(135deg, #e11d48, #9333ea 55%, #2563eb)" }}>
           <h2 className="text-2xl font-black">🚀 Landing pages</h2>
           <p className="mt-1 max-w-xl text-sm opacity-90">Tienen su propia administración: cada landing con sus visitas, WhatsApp, pedidos, inversión en pauta y ganancia, aparte del resto de la tienda.</p>
-          <Link href="/dashboard/landing" className="mt-4 inline-flex rounded-2xl bg-white px-4 py-2.5 text-sm font-black text-slate-900">Abrir Landing pages →</Link>
+          <Link prefetch={false} href="/dashboard/landing" className="mt-4 inline-flex rounded-2xl bg-white px-4 py-2.5 text-sm font-black text-slate-900">Abrir Landing pages →</Link>
         </div>
       )}
     </div>

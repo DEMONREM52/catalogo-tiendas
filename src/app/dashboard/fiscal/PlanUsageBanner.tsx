@@ -38,7 +38,7 @@ export function PlanUsageBanner({ storeId }: { storeId: string | null }) {
         )}
         {st.open_overages ? <span className="block text-xs" style={{ color: "#f59e0b" }}>Tienes {cop(st.open_overages)} de documentos extra por pagar.</span> : null}
       </span>
-      <Link href="/dashboard/plan" className="shrink-0 rounded-full px-4 py-1.5 text-xs font-bold text-white" style={{ background: "var(--t-accent)" }}>{st.active && !st.open_overages ? "Ver mi paquete" : "Ir a Mi plan"}</Link>
+      <Link prefetch={false} href="/dashboard/plan" className="shrink-0 rounded-full px-4 py-1.5 text-xs font-bold text-white" style={{ background: "var(--t-accent)" }}>{st.active && !st.open_overages ? "Ver mi paquete" : "Ir a Mi plan"}</Link>
     </div>
   );
 }

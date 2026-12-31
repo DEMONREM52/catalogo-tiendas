@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { startPoll } from "@/lib/net/poll";
 import { DateField } from "@/components/forms/Fields";
 import { SkeletonList } from "@/components/ui/Skeleton";
 
@@ -28,11 +29,10 @@ export function CostAlertsCard({ storeId }: { storeId: string }) {
   }, [storeId]);
   useEffect(() => {
     const first = window.setTimeout(() => {
-      void load();
       if (new URLSearchParams(window.location.search).get("alertas") === "costo") setOpen(true);
     }, 0);
-    const t = window.setInterval(() => void load(), 2 * 60 * 1000);
-    return () => { window.clearTimeout(first); window.clearInterval(t); };
+    const poll = startPoll(load, { every: 2 * 60_000, firstDelay: 0 });
+    return () => { window.clearTimeout(first); poll.stop(); };
   }, [load]);
   if (!data || (!data.unseen && !open)) return null;
   const items = open ? data.items : data.items.filter((i) => !i.seen);

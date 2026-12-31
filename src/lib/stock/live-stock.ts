@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { isNetworkError } from "@/lib/net/status";
+import { startPoll } from "@/lib/net/poll";
 import { cacheLoad, cacheSave, withTimeout } from "@/lib/offline/cache";
 
 /**
  * Existencias de una bodega o punto EN VIVO (20261220).
  * Carga todo (por páginas de 1.000) y luego escucha los cambios de erp_stock_levels:
  * si otra persona vende o traslada, el número baja aquí sin recargar.
- * Respaldo sin tiempo real: vuelve a leer al volver a la pestaña y cada minuto.
+ * Respaldo sin tiempo real: vuelve a leer al volver a la pestaña (como mucho cada 10 s) y cada minuto. Son todas las
+ * existencias del punto, así que cuando ya se comprobó que los cambios llegan en vivo se relee cada 5 minutos.
+ * (Antes de guardar, la venta siempre se revisa contra la base: checkStockNow.)
  */
 export function useLiveStock(storeId: string | null | undefined, warehouseId: string | null | undefined) {
   const [stock, setStock] = useState<Map<string, number> | null>(null);
@@ -57,12 +60,14 @@ export function useLiveStock(storeId: string | null | undefined, warehouseId: st
 
   useEffect(() => {
     if (!storeId || !warehouseId) return;
-    void Promise.resolve().then(load);
+    let subscribed = false;
+    let proven = false; // ya llegó un cambio por esta conexión: la tabla sí se publica en vivo
     const sb = supabaseBrowser();
     const channel = sb
       .channel(`stock-${warehouseId}-${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "erp_stock_levels", filter: `warehouse_id=eq.${warehouseId}` }, (p) => {
         const row = (p.new && Object.keys(p.new).length ? p.new : p.old) as { product_id?: string; qty?: number } | null;
+        proven = true;
         if (!row?.product_id) return;
         const qty = p.eventType === "DELETE" ? 0 : Number(row.qty ?? 0);
         setStock((cur) => {
@@ -73,17 +78,17 @@ export function useLiveStock(storeId: string | null | undefined, warehouseId: st
           return next;
         });
       })
-      .subscribe((status) => setLive(status === "SUBSCRIBED"));
-    const onVisible = () => { if (document.visibilityState === "visible") void load(); };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-    const timer = window.setInterval(onVisible, 60_000);
+      .subscribe((status) => {
+        subscribed = status === "SUBSCRIBED";
+        // Si la conexión se cae pudo perderse algún cambio: vuelve al minuto hasta que se compruebe otra vez.
+        if (!subscribed) proven = false;
+        setLive(subscribed);
+      });
+    const poll = startPoll(load, { every: 60_000, minGap: 10_000, firstDelay: 0, relaxed: { when: () => subscribed && proven, every: 5 * 60_000 } });
     return () => {
       alive.current++;
       void sb.removeChannel(channel);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-      window.clearInterval(timer);
+      poll.stop();
       setLive(false);
     };
   }, [storeId, warehouseId, load]);

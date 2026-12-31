@@ -355,7 +355,7 @@ function CategoryRow({ c, count, onEdit }: { c: Category; count: number | null; 
       </button>
       <StatusChip active={c.active} />
       {count ? (
-        <Link href={`/dashboard/products?categoria=${c.id}`} className="hidden rounded-lg border px-2.5 py-1.5 text-xs font-semibold sm:inline-flex" style={{ borderColor: "var(--t-card-border)" }}>
+        <Link prefetch={false} href={`/dashboard/products?categoria=${c.id}`} className="hidden rounded-lg border px-2.5 py-1.5 text-xs font-semibold sm:inline-flex" style={{ borderColor: "var(--t-card-border)" }}>
           Ver productos
         </Link>
       ) : null}
@@ -489,7 +489,7 @@ function CategoryEditor({ draft, userId, count, others, onClose, onSave, onDelet
 
             {!draft.isNew && count ? (
               dirty ? null : (
-                <Link href={`/dashboard/products?categoria=${draft.id}`} className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }}>
+                <Link prefetch={false} href={`/dashboard/products?categoria=${draft.id}`} className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }}>
                   <Package size={14} /> Ver sus {plural(count, "producto", "productos")}
                 </Link>
               )

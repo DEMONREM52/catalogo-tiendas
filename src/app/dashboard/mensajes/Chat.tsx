@@ -5,6 +5,7 @@ import { AnimatePresence, m as motion } from "framer-motion";
 import { ArrowLeft, BellOff, Camera, Image as ImageIcon, Loader2, Lock, Megaphone, Mic, Music, Package, Paperclip, Phone, Search, Send, Trash2, Users, Video, X } from "lucide-react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { startPoll } from "@/lib/net/poll";
 import { MAX_BYTES, clock, kindOf, mediaMeta, prepareImage, uploadChatFile, useRecorder, type Attachment, type Pending } from "../pedidos/internos/chat-media";
 import { startChatCall } from "../pedidos/internos/CallManager";
 import { CallPicker, type CallCandidate } from "../pedidos/internos/CallPicker";
@@ -74,16 +75,17 @@ export function Chat({ storeId, thread, me, onBack, onActivity, focusMessage }: 
 
   useEffect(() => { const t = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(t); }, [load]);
 
-  // En vivo: mensajes nuevos o editados/borrados de este chat (y respaldo cada 15 s si la pestaña está a la vista).
+  // En vivo: mensajes nuevos o editados/borrados de este chat (y respaldo cada 15 s con la pestaña a la vista; cada minuto si la conexión en vivo está activa).
   useEffect(() => {
     (window as Window & { __remhubOpenChat?: string | null }).__remhubOpenChat = thread.id;
+    let live = false;
     const ch = supabaseBrowser()
       .channel(`dm-${thread.id}-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "erp_dm_messages", filter: `thread_id=eq.${thread.id}` }, () => void load())
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "erp_dm_messages", filter: `thread_id=eq.${thread.id}` }, () => void load())
-      .subscribe();
-    const t = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 15000);
-    return () => { (window as Window & { __remhubOpenChat?: string | null }).__remhubOpenChat = null; window.clearInterval(t); void supabaseBrowser().removeChannel(ch); };
+      .subscribe((status) => { live = status === "SUBSCRIBED"; });
+    const poll = startPoll(load, { every: 15_000, minGap: 3000, firstDelay: null, relaxed: { when: () => live, every: 55_000 } });
+    return () => { (window as Window & { __remhubOpenChat?: string | null }).__remhubOpenChat = null; poll.stop(); void supabaseBrowser().removeChannel(ch); };
   }, [thread.id, load]);
 
   const all = useMemo(() => msgs ?? [], [msgs]);

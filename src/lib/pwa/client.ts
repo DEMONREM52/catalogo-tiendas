@@ -1,5 +1,6 @@
 "use client";
 
+import { startPoll } from "@/lib/net/poll";
 import { BUILD_RELEASE, releaseTouches, type Release } from "./release";
 
 /**
@@ -111,11 +112,9 @@ async function registerServiceWorker() {
       void evaluateUpdate();
     }
     reg.addEventListener("updatefound", () => watch(reg.installing));
-    // Revisa si hay versión nueva al volver a la app y cada hora.
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") void reg.update().catch(() => undefined);
-    });
-    window.setInterval(() => void reg.update().catch(() => undefined), 60 * 60 * 1000);
+    // Revisa si hay versión nueva al volver a la app (como mucho cada 15 min) y cada hora con la pestaña a la vista.
+    // Registrarlo ya revisó una vez.
+    startPoll(() => reg.update(), { every: 60 * 60_000, minGap: 15 * 60_000, firstDelay: null });
 
     let reloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {

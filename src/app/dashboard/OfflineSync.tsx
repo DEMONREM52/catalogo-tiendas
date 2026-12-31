@@ -76,7 +76,7 @@ export function OfflineSync({ storeId }: { storeId: string }) {
   if (!drafts.length) return null;
   const color = review ? "#ef4444" : "#f59e0b";
   return (
-    <Link
+    <Link prefetch={false}
       href="/dashboard/pos"
       title={review ? "Hay ventas sin conexión que no se pudieron registrar solas" : "Ventas hechas sin conexión: se envían solas al volver"}
       className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition hover:-translate-y-0.5"

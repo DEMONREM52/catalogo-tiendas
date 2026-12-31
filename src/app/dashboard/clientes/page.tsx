@@ -203,7 +203,7 @@ export default function TercerosPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-          <Link href="/dashboard/datos" className="inline-flex items-center gap-2 rounded-2xl border px-3 py-2.5 text-sm font-bold transition hover:-translate-y-0.5 sm:px-4 sm:py-3" style={{ borderColor: "var(--t-card-border)" }} title="Subir o descargar terceros y cartera en Excel" aria-label="Importar / exportar">
+          <Link prefetch={false} href="/dashboard/datos" className="inline-flex items-center gap-2 rounded-2xl border px-3 py-2.5 text-sm font-bold transition hover:-translate-y-0.5 sm:px-4 sm:py-3" style={{ borderColor: "var(--t-card-border)" }} title="Subir o descargar terceros y cartera en Excel" aria-label="Importar / exportar">
             🔄 <span className="hidden sm:inline">Importar / exportar</span>
           </Link>
           {canEdit && tab === "terceros" ? (

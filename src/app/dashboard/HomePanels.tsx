@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { m as motion } from "framer-motion";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { startPoll } from "@/lib/net/poll";
 
 /**
  * Inicio por persona (20261221):
@@ -26,11 +27,8 @@ function useRpc<T>(fn: string, storeId: string, every: number) {
     setData(!error && r?.ok ? r : null);
   }, [fn, storeId]);
   useEffect(() => {
-    const first = window.setTimeout(() => void load(), 0);
-    const timer = window.setInterval(() => void load(), every);
-    const onFocus = () => void load();
-    window.addEventListener("focus", onFocus);
-    return () => { window.clearTimeout(first); window.clearInterval(timer); window.removeEventListener("focus", onFocus); };
+    const poll = startPoll(load, { every, minGap: 15_000, firstDelay: 0 });
+    return poll.stop;
   }, [load, every]);
   return data;
 }
@@ -53,7 +51,7 @@ export function MyTasks({ storeId }: { storeId: string }) {
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {tasks.map((t, i) => (
             <motion.div key={t.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.03 } }}>
-              <Link href={t.href} className="group flex h-full items-start gap-3 rounded-2xl border p-3 transition hover:-translate-y-0.5"
+              <Link prefetch={false} href={t.href} className="group flex h-full items-start gap-3 rounded-2xl border p-3 transition hover:-translate-y-0.5"
                 style={{ borderColor: t.severity === "warning" ? "color-mix(in oklab, #f59e0b 45%, var(--t-card-border))" : "var(--t-card-border)", background: "var(--t-card-bg)" }}>
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg" style={{ background: t.severity === "warning" ? "color-mix(in oklab, #f59e0b 16%, transparent)" : "color-mix(in oklab, var(--t-accent) 14%, transparent)" }}>{t.icon}</span>
                 <span className="min-w-0 flex-1">
@@ -82,7 +80,7 @@ export function PointToday({ storeId, hideWhenAllPoints }: { storeId: string; hi
     <section className="rounded-[28px] border p-4 sm:p-5" style={card}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold">📍 Hoy {data.points.length ? `en ${data.points.join(", ")}` : "en la tienda"}</h3>
-        <Link href="/dashboard/pos" className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold text-white" style={{ background: "var(--t-cta)" }}>💳 Vender</Link>
+        <Link prefetch={false} href="/dashboard/pos" className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold text-white" style={{ background: "var(--t-cta)" }}>💳 Vender</Link>
       </div>
       <div className="grid gap-2 sm:grid-cols-3">
         <div className="rounded-2xl border p-3" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)" }}>
@@ -136,7 +134,7 @@ export function GoalsCard({ storeId }: { storeId: string }) {
     <section className="rounded-[28px] border p-4 sm:p-5" style={card}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold">🎯 Metas del mes</h3>
-        <Link href="/dashboard/equipo" className="text-xs font-semibold" style={{ color: "var(--t-accent)" }}>Ver todo →</Link>
+        <Link prefetch={false} href="/dashboard/equipo" className="text-xs font-semibold" style={{ color: "var(--t-accent)" }}>Ver todo →</Link>
       </div>
       {data.commission !== null ? <p className="mb-2 text-sm">💰 Tu comisión del mes: <b style={{ color: "#10b981" }}>{money(data.commission)}</b></p> : null}
       <div className="space-y-2.5">

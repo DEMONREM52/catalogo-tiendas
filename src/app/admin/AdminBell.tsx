@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { startPoll } from "@/lib/net/poll";
 
 /** Las rutas de administración exigen la sesión del administrador (se valida en el servidor). */
 async function adminFetch(url: string, init: RequestInit = {}) {
@@ -93,9 +94,9 @@ export default function AdminBell() {
 
   // auto refresh
   useEffect(() => {
-    refresh();
-    const t = window.setInterval(refresh, 60_000);
-    return () => window.clearInterval(t);
+    // Son vencimientos de planes (cambian por días): cada 5 min y al volver a la pestaña. Cada vuelta son 2 funciones.
+    const poll = startPoll(refresh, { every: 5 * 60_000, minGap: 60_000, firstDelay: 0 });
+    return poll.stop;
   }, []);
 
   const unreadIds = useMemo(() => items.filter((x) => !x.is_read).map((x) => x.id), [items]);

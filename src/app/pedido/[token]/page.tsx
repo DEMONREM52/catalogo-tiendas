@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Swal from "@/lib/swal";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { startPoll } from "@/lib/net/poll";
 import { AddiCustomerForm, type AddiCustomerInfo } from "@/lib/payments/AddiCustomerForm";
 import { boldReturn, openBold, waitBold, type BoldCheckoutClient } from "@/lib/payments/bold-client";
 import { PRINT_FORMAT_KEY, PrintReceipt, PrintStyles, parsePrintFormat, type PrintFormat } from "./PrintReceipt";
@@ -547,7 +548,8 @@ export default function PedidoPage() {
     // Los pagos con Bold se esperan aparte (waitBold), con su propia consulta.
     if (paymentStatus !== "pending" || paymentMethodType === "Bold") return;
 
-    const timer = window.setInterval(async () => {
+    // Solo con la pestaña a la vista (en el banco o en otra app no se pregunta); al volver se revisa enseguida.
+    const poll = startPoll(async () => {
       try {
         const { data, error } = await supabaseBrowser().rpc("get_wompi_payment_status", {
           p_token: token,
@@ -580,9 +582,9 @@ export default function PedidoPage() {
       } catch (error: unknown) {
         console.error("No se pudo actualizar el estado del pago:", error);
       }
-    }, 5000);
+    }, { every: 5000, minGap: 1000, firstDelay: null });
 
-    return () => window.clearInterval(timer);
+    return poll.stop;
   }, [paymentMethods, paymentStatus, paymentMethodType, token]);
   /* -------------------------
      Print on demand (MISMA pestaña)

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startPoll, type PollEnv } from "../../src/lib/net/poll";
+import { onReturn, startPoll, type PollEnv } from "../../src/lib/net/poll";
 
 /** Reloj y pestaña de mentiras: el tiempo solo avanza con advance(). */
 function fakeEnv() {
@@ -106,4 +106,30 @@ test("poll: stop limpia el reloj y los eventos; un error no detiene las siguient
   assert.equal(f.listeners(), 0);
   f.advance(60_000); f.focus(); p.run();
   assert.equal(n, 2, "después de stop no consulta");
+});
+
+test("poll: relaxed espacia el reloj mientras llega en vivo y vuelve al ritmo normal si se corta", () => {
+  const f = fakeEnv();
+  let n = 0;
+  let live = false;
+  const p = startPoll(() => { n++; }, { every: 60_000, minGap: 10_000, firstDelay: 0, relaxed: { when: () => live, every: 300_000 }, env: f.env });
+  f.advance(60_000); assert.equal(n, 2, "sin vivo: cada minuto");
+  live = true;
+  f.advance(240_000); assert.equal(n, 2, "en vivo: no relee cada minuto");
+  f.advance(60_000); assert.equal(n, 3, "en vivo: relee a los 5 minutos");
+  f.advance(10_000); f.focus(); assert.equal(n, 4, "al volver a la ventana revisa igual");
+  live = false;
+  f.advance(50_000); assert.equal(n, 5, "se cortó: vuelve al minuto");
+  p.stop();
+});
+
+test("poll: onReturn revisa solo al volver, con mínimo entre una y otra", () => {
+  const f = fakeEnv();
+  let n = 0;
+  const off = onReturn(() => { n++; }, 3000, f.env);
+  f.focus(); assert.equal(n, 0, "recién cargada no repite");
+  f.advance(60_000); assert.equal(n, 0, "sin reloj");
+  f.focus(); f.focus(); assert.equal(n, 1, "foco y pestaña a la vez = una sola");
+  f.advance(3000); f.focus(); assert.equal(n, 2);
+  off(); assert.equal(f.listeners(), 0);
 });

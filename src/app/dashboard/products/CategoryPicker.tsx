@@ -84,7 +84,7 @@ export function CategoryPicker({
       {categories.length === 0 ? (
         <p className="mt-3 text-sm" style={{ color: "var(--t-muted)" }}>
           Aún no tienes categorías.{" "}
-          <Link href="/dashboard/categories" className="font-semibold underline" style={{ color: "var(--t-accent)" }}>Crear categorías</Link>
+          <Link prefetch={false} href="/dashboard/categories" className="font-semibold underline" style={{ color: "var(--t-accent)" }}>Crear categorías</Link>
         </p>
       ) : (
         <motion.div layout className="mt-3 flex max-h-64 flex-wrap gap-2 overflow-y-auto pr-1">

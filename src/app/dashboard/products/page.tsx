@@ -1043,11 +1043,11 @@ export default function ProductsListPage() {
                     </button>
                   ) : null}
                   {canImport ? (
-                    <Link href="/dashboard/products/importar" className="rounded-xl border px-2.5 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }} title="Subir muchos productos de una vez desde Excel">
+                    <Link prefetch={false} href="/dashboard/products/importar" className="rounded-xl border px-2.5 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }} title="Subir muchos productos de una vez desde Excel">
                       📥 Importar Excel
                     </Link>
                   ) : null}
-                  <Link href="/dashboard/datos" className="rounded-xl border px-2.5 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }} title="Exportar o importar productos, terceros, cartera, inventario y más">
+                  <Link prefetch={false} href="/dashboard/datos" className="rounded-xl border px-2.5 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }} title="Exportar o importar productos, terceros, cartera, inventario y más">
                     🔄 Exportar / importar todo
                   </Link>
                   {canEditProducts && storeId ? (
@@ -1061,8 +1061,8 @@ export default function ProductsListPage() {
                   <summary className="grid h-10 w-10 cursor-pointer list-none place-items-center rounded-xl border text-lg font-black [&::-webkit-details-marker]:hidden" style={{ borderColor: "var(--t-card-border)" }} aria-label="Más opciones">⋯</summary>
                   <div role="menu" className="absolute right-0 z-30 mt-2 grid w-60 gap-1 rounded-2xl border p-1.5 shadow-2xl" style={{ borderColor: "var(--t-card-border)", background: "var(--t-bg-base)" }}>
                     <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); void reloadAll(); }} disabled={loading || loadingMore || searching} className="rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)] disabled:opacity-50">🔄 Recargar</button>
-                    {canImport ? <Link role="menuitem" href="/dashboard/products/importar" className="rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)]">📥 Importar Excel</Link> : null}
-                    <Link role="menuitem" href="/dashboard/datos" className="rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)]">📦 Exportar / importar todo</Link>
+                    {canImport ? <Link prefetch={false} role="menuitem" href="/dashboard/products/importar" className="rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)]">📥 Importar Excel</Link> : null}
+                    <Link prefetch={false} role="menuitem" href="/dashboard/datos" className="rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)]">📦 Exportar / importar todo</Link>
                     {canEditProducts && storeId ? (
                       <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); setCodesOpen(true); }} className="rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-[color:var(--t-card-bg-soft)]">🔢 Códigos automáticos</button>
                     ) : null}
@@ -1072,7 +1072,7 @@ export default function ProductsListPage() {
                   </div>
                 </details>
                 {canCreate ? (
-                  <Link href="/dashboard/products/crear" className={clsBtnPrimary()} style={{ padding: "9px 14px", fontSize: 13 }}>
+                  <Link prefetch={false} href="/dashboard/products/crear" className={clsBtnPrimary()} style={{ padding: "9px 14px", fontSize: 13 }}>
                     + Crear
                   </Link>
                 ) : null}
@@ -1361,7 +1361,7 @@ export default function ProductsListPage() {
                     </div>
 
                     <div className="flex basis-full flex-wrap items-center justify-start gap-1.5 pl-19 sm:basis-auto sm:shrink-0 sm:justify-end sm:pl-0">
-                      <Link
+                      <Link prefetch={false}
                         href={`/dashboard/products/${p.id}`}
                         className={`${clsBtnSoft()} product-row-action`}
                         aria-label={`Editar ${p.name}`}

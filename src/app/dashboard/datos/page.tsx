@@ -187,7 +187,7 @@ function ImportPanel({ access }: { access: Access }) {
           </>
         );
         return d.link
-          ? <Link key={d.key} href={d.link} className="rounded-2xl border p-3 transition hover:-translate-y-0.5" style={card}>{body}</Link>
+          ? <Link prefetch={false} key={d.key} href={d.link} className="rounded-2xl border p-3 transition hover:-translate-y-0.5" style={card}>{body}</Link>
           : <button key={d.key} type="button" onClick={() => setOpen(d.key)} className="rounded-2xl border p-3 text-left transition hover:-translate-y-0.5" style={card}>{body}</button>;
       })}
     </section>

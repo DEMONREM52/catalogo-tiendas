@@ -108,7 +108,7 @@ export default function ProductCatalogsPanel({ storeId, productId, prices }: { s
             Actívalo o quítalo de cada catálogo y, si quieres, ponle un precio especial solo para ese catálogo. Se guarda al instante.
           </p>
         </div>
-        <Link href="/dashboard/social" className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }}>
+        <Link prefetch={false} href="/dashboard/social" className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold" style={{ borderColor: "var(--t-card-border)" }}>
           Administrar catálogos <ExternalLink size={13} />
         </Link>
       </div>

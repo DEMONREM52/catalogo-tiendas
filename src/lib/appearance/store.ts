@@ -10,6 +10,7 @@
  *   · El tema personal solo se aplica en el panel (/dashboard, /admin): catálogos y landings conservan su marca.
  */
 import { supabaseLazy } from "@/lib/supabase/lazy";
+import { onReturn } from "@/lib/net/poll";
 import { normalizeTheme, officialFor, themeCss, type BaseMode, type ThemeConfig } from "./theme";
 
 export type AppearanceMode = "system" | "light" | "dark" | "custom";
@@ -186,9 +187,8 @@ export function startAppearance() {
     });
   }, () => undefined);
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { apply(); emit(); });
-  const refresh = () => { if (state.userId && document.visibilityState === "visible") void pull(state.userId, true); };
-  window.addEventListener("focus", refresh);
-  document.addEventListener("visibilitychange", refresh);
+  // El tema cambia muy de vez en cuando: al volver a la ventana se mira como mucho cada 5 min.
+  onReturn(() => { if (state.userId) return pull(state.userId, true); }, 5 * 60_000);
   // Otra pestaña del mismo navegador guardó algo.
   window.addEventListener("storage", (e) => { if (state.userId && e.key === cacheKey(state.userId)) loadFromCache(state.userId); });
 }

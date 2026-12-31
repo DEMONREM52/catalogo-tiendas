@@ -69,7 +69,7 @@ export function SettingsTab({ access, data, reload }: { access: FiscalAccess; da
         <p className="mb-2 text-sm font-black">Configuración fiscal por punto</p>
         <div className="flex flex-wrap gap-2">
           {data.points.map((p) => (
-            <Link key={p.point.id} href={`/dashboard/puntos/${p.point.id}?tab=fiscal`} className="rounded-xl border px-3 py-2 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>
+            <Link prefetch={false} key={p.point.id} href={`/dashboard/puntos/${p.point.id}?tab=fiscal`} className="rounded-xl border px-3 py-2 text-sm font-semibold" style={{ borderColor: "var(--t-card-border)" }}>
               {p.ready ? "🟢" : "🔴"} {p.point.name}
             </Link>
           ))}

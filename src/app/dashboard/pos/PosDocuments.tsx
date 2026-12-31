@@ -327,7 +327,7 @@ export function PosDocuments({
                                         {Number(credit.balance) < Number(credit.total) ? <> · abonado {money(Number(credit.total) - Number(credit.balance))}</> : null}
                                       </span>
                                       <span className="font-black tabular-nums" style={{ color: creditColor }}>Saldo {money(Number(credit.balance))}</span>
-                                      <Link href="/dashboard/clientes?tab=cartera" className="w-full text-[11px] font-semibold underline" style={{ color: "var(--t-muted)" }}>
+                                      <Link prefetch={false} href="/dashboard/clientes?tab=cartera" className="w-full text-[11px] font-semibold underline" style={{ color: "var(--t-muted)" }}>
                                         Abonos, notas crédito y estado de cuenta: Clientes → Cartera
                                       </Link>
                                     </div>

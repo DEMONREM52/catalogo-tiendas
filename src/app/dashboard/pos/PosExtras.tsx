@@ -9,6 +9,7 @@ import { DateField } from "@/components/forms/Fields";
 import { friendlyStockError } from "@/lib/stock/live-stock";
 import type { ApprovalState } from "./usePriceFloors";
 import { mapLimit } from "@/lib/net/map-limit";
+import { startPoll } from "@/lib/net/poll";
 
 /**
  * Lo nuevo del POS (20261228 / 20261229), aparte para no cargar más la página:
@@ -56,8 +57,8 @@ export function usePromotions(storeId: string | undefined, pointId: string) {
       if (alive) setByCategory(map);
     };
     void load();
-    const t = window.setInterval(() => void load(), 5 * 60 * 1000);
-    return () => { alive = false; window.clearInterval(t); };
+    const poll = startPoll(load, { every: 5 * 60_000, minGap: 2 * 60_000, firstDelay: null });
+    return () => { alive = false; poll.stop(); };
   }, [storeId, pointId]);
 
   const promoFor = useCallback((productId: string, base: number): { price: number; name: string } | null => {

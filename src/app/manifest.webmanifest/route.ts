@@ -6,6 +6,7 @@ import { PRODUCTION_ORIGIN } from "@/lib/share/origin";
  * para que el trabajador que instala desde su enlace vuelva a abrir su pantalla de ingreso.
  */
 export const dynamic = "force-dynamic";
+// Solo depende de ?start: la CDN repite la respuesta (s-maxage) y la función no corre en cada sección del panel.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SLUG = /^[a-z0-9][a-z0-9._-]{0,80}$/i;
@@ -64,6 +65,6 @@ export async function GET(request: Request) {
     ],
   };
   return new Response(JSON.stringify(manifest), {
-    headers: { "Content-Type": "application/manifest+json; charset=utf-8", "Cache-Control": "public, max-age=3600" },
+    headers: { "Content-Type": "application/manifest+json; charset=utf-8", "Cache-Control": "public, max-age=3600, s-maxage=86400" },
   });
 }

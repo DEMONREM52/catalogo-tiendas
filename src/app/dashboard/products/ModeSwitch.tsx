@@ -15,7 +15,7 @@ export function ProductsModeSwitch({ mode }: { mode: "simple" | "radar" }) {
       {items.map((it) => {
         const on = it.key === mode;
         return (
-          <Link key={it.key} href={it.href} role="tab" aria-selected={on} className="relative inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black"
+          <Link prefetch={false} key={it.key} href={it.href} role="tab" aria-selected={on} className="relative inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black"
             style={{ color: on ? "#fff" : "var(--t-muted)" }} title={it.key === "radar" ? "Radar: falencias, publicaciones y productos quietos" : "Vista sencilla de siempre"}>
             {on ? <motion.span layoutId="products-mode" className="absolute inset-0 rounded-xl" style={{ background: it.color }} transition={{ type: "spring", stiffness: 420, damping: 32 }} /> : null}
             <span className="relative">{it.key === "radar" && !on ? <motion.span className="inline-grid" animate={{ rotate: 360 }} transition={{ duration: 6, repeat: Infinity, ease: "linear" }}>{it.icon}</motion.span> : it.icon}</span>

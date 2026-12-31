@@ -99,7 +99,7 @@ export default function PointsPage() {
           const st = POINT_STATUS_INFO[p.status];
           return (
             <motion.div key={p.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.03, 0.3) }}>
-              <Link href={`/dashboard/puntos/${p.id}`} className="block h-full rounded-[22px] border p-4 transition hover:-translate-y-0.5" style={{ borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-card-bg) 94%, transparent)" }}>
+              <Link prefetch={false} href={`/dashboard/puntos/${p.id}`} className="block h-full rounded-[22px] border p-4 transition hover:-translate-y-0.5" style={{ borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-card-bg) 94%, transparent)" }}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 truncate text-base font-black">{p.kind === "warehouse" ? <Warehouse size={16} /> : <MapPin size={16} />} {p.name}</p>

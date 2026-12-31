@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, m as motion } from "framer-motion";
 import { RefreshCw, ShieldCheck } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { startPoll } from "@/lib/net/poll";
 import { PERMISSION_GROUPS } from "@/lib/permissions";
 import { playTone } from "@/lib/sounds/tones";
 
@@ -58,12 +59,9 @@ export function PermissionChangeWatcher({ storeId, userId }: { storeId: string; 
   }, [storeId, userId]);
 
   useEffect(() => {
-    const first = window.setTimeout(() => void check(), 1200);
     // Cada 60 s y al volver a la pestaña (sin conexión en vivo: la base igual valida cada permiso al instante).
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void check(); }, 60000);
-    const onFocus = () => void check();
-    window.addEventListener("focus", onFocus);
-    return () => { window.clearTimeout(first); window.clearInterval(timer); window.removeEventListener("focus", onFocus); };
+    const poll = startPoll(check, { every: 60_000, minGap: 15_000, firstDelay: 1200 });
+    return poll.stop;
   }, [check, userId]);
 
   const reload = () => window.location.reload();

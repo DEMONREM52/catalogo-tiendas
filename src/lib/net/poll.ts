@@ -33,6 +33,8 @@ export type PollOptions = {
   minGap?: number;
   /** Primera revisión: a los N ms; `null` = no revisar al empezar (la pantalla ya cargó por su cuenta). */
   firstDelay?: number | null;
+  /** Mientras `when()` sea cierto (los cambios ya llegan en vivo), el reloj de respaldo espera `every` ms. */
+  relaxed?: { when: () => boolean; every: number };
   env?: PollEnv;
 };
 
@@ -56,6 +58,19 @@ function browserEnv(): PollEnv {
   };
 }
 
+/** Solo al volver a la ventana o a la pestaña (sin reloj), como mucho una vez cada `minGap` ms. Devuelve cómo parar. */
+export function onReturn(fn: () => unknown, minGap: number, env: PollEnv = browserEnv()): () => void {
+  let last = env.now();
+  return env.onReturn(() => {
+    if (!env.visible() || env.now() - last < minGap) return;
+    last = env.now();
+    try {
+      const out = fn();
+      if (out && typeof (out as Promise<unknown>).catch === "function") (out as Promise<unknown>).catch(() => undefined);
+    } catch { /* se vuelve a intentar la próxima vez */ }
+  });
+}
+
 export function startPoll(fn: () => unknown, opts: PollOptions): Poll {
   const env = opts.env ?? browserEnv();
   const every = Math.max(1000, opts.every);
@@ -75,7 +90,10 @@ export function startPoll(fn: () => unknown, opts: PollOptions): Poll {
 
   const first = opts.firstDelay === null ? null : env.setTimeout(run, Math.max(0, opts.firstDelay ?? 0));
   if (opts.firstDelay === null) last = env.now();
-  const timer = env.setInterval(() => { if (env.visible() && env.now() - last >= every / 2) run(); }, every);
+  const timer = env.setInterval(() => {
+    const wait = opts.relaxed?.when() ? Math.max(every / 2, opts.relaxed.every) : every / 2;
+    if (env.visible() && env.now() - last >= wait) run();
+  }, every);
   const off = env.onReturn(poke);
 
   return {

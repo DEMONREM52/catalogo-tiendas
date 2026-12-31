@@ -339,7 +339,7 @@ export function StockRequestsPanel({ storeId, canRequest }: { storeId: string; c
           <button type="button" onClick={() => setSounds(true)} className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border text-sm font-bold lg:w-auto lg:px-3" style={{ borderColor: "var(--t-card-border)" }} title="Sonidos y avisos" aria-label="Sonidos y avisos">
             <BellRing size={15} /> <span className="hidden lg:inline">Sonidos</span>
           </button>
-          <Link href="/dashboard/mensajes?nuevo=1" className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border text-sm font-bold lg:w-auto lg:px-3" style={{ borderColor: "var(--t-card-border)" }} title="Abrir un chat o un grupo con quien quieras, sin hacer un pedido" aria-label="Nuevo chat">
+          <Link prefetch={false} href="/dashboard/mensajes?nuevo=1" className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border text-sm font-bold lg:w-auto lg:px-3" style={{ borderColor: "var(--t-card-border)" }} title="Abrir un chat o un grupo con quien quieras, sin hacer un pedido" aria-label="Nuevo chat">
             <MessageCirclePlus size={15} /> <span className="hidden lg:inline">Nuevo chat</span>
           </Link>
           {canRequest ? (

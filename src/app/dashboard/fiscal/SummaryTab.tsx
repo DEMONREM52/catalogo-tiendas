@@ -70,7 +70,7 @@ export function ReadinessCard({ p, defaultOpen = false }: { p: PointReadiness; d
         </motion.ul>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Link href={`/dashboard/puntos/${p.point.id}?tab=fiscal`} className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold" style={{ borderColor: "var(--t-card-border)" }}>
+        <Link prefetch={false} href={`/dashboard/puntos/${p.point.id}?tab=fiscal`} className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold" style={{ borderColor: "var(--t-card-border)" }}>
           <Settings size={13} /> Configurar fiscalidad del punto
         </Link>
       </div>

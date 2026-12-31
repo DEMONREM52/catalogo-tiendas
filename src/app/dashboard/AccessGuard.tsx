@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { startPoll } from "@/lib/net/poll";
 
 /** Lo que la base dice del acceso del usuario ahora mismo (20261127). */
 export type MyAccess = { outside_schedule: boolean; schedule: { days: number[]; from_time: string; to_time: string } | null; expired: string[] };
@@ -21,11 +22,8 @@ export function useMyAccess(storeId: string | null | undefined, enabled: boolean
     setAccess({ outside_schedule: Boolean(r.outside_schedule), schedule: r.schedule ?? null, expired: r.expired ?? [] });
   }, [storeId, enabled]);
   useEffect(() => {
-    const first = window.setTimeout(() => void load(), 0);
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 5 * 60_000);
-    const onFocus = () => void load();
-    window.addEventListener("focus", onFocus);
-    return () => { window.clearTimeout(first); window.clearInterval(timer); window.removeEventListener("focus", onFocus); };
+    const poll = startPoll(load, { every: 5 * 60_000, minGap: 60_000, firstDelay: 0 });
+    return poll.stop;
   }, [load]);
   return access;
 }

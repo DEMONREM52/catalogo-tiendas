@@ -82,7 +82,7 @@ export function PosDoneSheet({ sale, onClose, money }: { sale: DoneSale | null; 
               {sale.dian ? (
                 <div className="flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-left text-sm font-bold" style={{ borderColor: `color-mix(in oklab, ${COLOR[sale.dian.tone]} 45%, var(--t-card-border))` }}>
                   <span style={{ color: COLOR[sale.dian.tone] }}>{sale.dian.text}</span>
-                  {sale.dian.fix ? <Link href={sale.dian.fix.href} onClick={onClose} className="shrink-0 rounded-full border px-2.5 py-1 text-[11px]" style={{ borderColor: "var(--t-card-border)" }}>{sale.dian.fix.label} →</Link> : null}
+                  {sale.dian.fix ? <Link prefetch={false} href={sale.dian.fix.href} onClick={onClose} className="shrink-0 rounded-full border px-2.5 py-1 text-[11px]" style={{ borderColor: "var(--t-card-border)" }}>{sale.dian.fix.label} →</Link> : null}
                 </div>
               ) : null}
               {sale.notes.map((n, i) => (

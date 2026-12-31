@@ -229,7 +229,7 @@ export default function DashboardHome() {
                 const c = ACTION_COLOR[i % ACTION_COLOR.length];
                 return (
                   <motion.div key={a.href + a.label} initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1, transition: { delay: 0.08 + 0.05 * i } }} whileHover={{ y: -3 }} whileTap={{ scale: 0.95 }}>
-                    <Link href={a.href} className="flex h-full flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-center text-xs font-bold transition sm:flex-row sm:px-3.5 sm:py-2.5 sm:text-sm"
+                    <Link prefetch={false} href={a.href} className="flex h-full flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-center text-xs font-bold transition sm:flex-row sm:px-3.5 sm:py-2.5 sm:text-sm"
                       style={i === 0 ? { background: `linear-gradient(135deg, ${c}, color-mix(in oklab, ${c} 70%, #000))`, color: "#fff", borderColor: "transparent", boxShadow: `0 10px 24px -12px ${c}` } : { borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-card-bg) 80%, transparent)" }}>
                       <span className="grid h-9 w-9 place-items-center rounded-xl sm:h-7 sm:w-7" style={i === 0 ? { background: "rgba(255,255,255,.2)" } : { background: `color-mix(in oklab, ${c} 16%, transparent)`, color: c }}><a.icon size={16} /></span>
                       {a.label}
@@ -262,7 +262,7 @@ export default function DashboardHome() {
       ) : null}
 
       {isAdmin ? (
-        <Link href="/admin" className="flex items-center gap-4 rounded-[24px] border p-5 transition hover:-translate-y-0.5" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)" }}>
+        <Link prefetch={false} href="/admin" className="flex items-center gap-4 rounded-[24px] border p-5 transition hover:-translate-y-0.5" style={{ borderColor: "var(--t-card-border)", background: "var(--t-card-bg)" }}>
           <span className="grid h-12 w-12 place-items-center rounded-2xl text-white" style={{ background: "var(--t-cta)" }}><ShieldCheck size={22} /></span>
           <span>
             <span className="block font-semibold">Panel de administración</span>
@@ -311,7 +311,7 @@ export default function DashboardHome() {
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 text-sm font-bold"><span className="grid h-8 w-8 place-items-center rounded-xl text-white" style={{ background: "var(--t-accent)" }}>⚡</span> Accesos rápidos</h3>
               {allowed.some((m) => m.permission === "store") ? (
-                <Link href="/dashboard/store" className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: "var(--t-muted)" }}>
+                <Link prefetch={false} href="/dashboard/store" className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: "var(--t-muted)" }}>
                   <Settings size={13} /> Personalizar
                 </Link>
               ) : null}
@@ -324,7 +324,7 @@ export default function DashboardHome() {
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {(shortcuts.length ? shortcuts : allowed).map((m, i) => (
                   <motion.div key={m.href} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i, 8) * 0.03 } }} whileHover={{ y: -3 }}>
-                    <Link
+                    <Link prefetch={false}
                       href={m.href}
                       className="group flex h-full flex-col rounded-[24px] border p-4 transition-shadow hover:shadow-xl"
                       style={{ borderColor: "var(--t-card-border)", background: "color-mix(in oklab, var(--t-card-bg) 94%, transparent)" }}

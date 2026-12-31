@@ -176,7 +176,7 @@ export function PricingPanel({ storeId, productId, cost: avgCost, costKnown, pri
           <p className="mt-3 text-[11px]" style={{ color: "var(--t-muted)" }}>
             🔒 El costo y las unidades solo cambian con <b>ingreso de factura</b>, <b>ajustes</b> o <b>traslados</b> (todo queda en el kardex). Así el inventario nunca se descuadra.
           </p>
-          <Link href="/dashboard/inventario?tab=purchases" className="mt-2 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white" style={{ background: "linear-gradient(135deg,#22c55e,#3987e5)" }}>
+          <Link prefetch={false} href="/dashboard/inventario?tab=purchases" className="mt-2 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white" style={{ background: "linear-gradient(135deg,#22c55e,#3987e5)" }}>
             <Receipt size={14} /> Hacer ingreso de factura
           </Link>
         </section>

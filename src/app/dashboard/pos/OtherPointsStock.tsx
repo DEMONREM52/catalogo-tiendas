@@ -47,7 +47,7 @@ export function OtherPointsStock({ storeId, productId, name, compact }: { storeI
         )) : <span className="text-[11px]" style={{ color: "var(--t-muted)" }}>No hay existencias registradas.</span>}
       </div>
       {withStock.length ? (
-        <Link href={newRequestUrl(`Pedido desde el POS: ${name}`, productId)} className="mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold text-white" style={{ background: "var(--t-accent)" }}>
+        <Link prefetch={false} href={newRequestUrl(`Pedido desde el POS: ${name}`, productId)} className="mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold text-white" style={{ background: "var(--t-accent)" }}>
           <PackagePlus size={12} /> Pedir a otro punto
         </Link>
       ) : null}
