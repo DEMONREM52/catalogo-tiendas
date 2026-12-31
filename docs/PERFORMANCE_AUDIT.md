@@ -15,7 +15,7 @@ Motivo: Vercel pausó el proyecto. La causa exacta (qué límite) no se confirm�
 | Revisión de conexión (`net/status.ts`) | Cada pestaña llamaba cada minuto a `/manifest.webmanifest` (función + proxy), también oculta | Se pregunta a la base; RemHub solo si la base falla, con un ícono fijo. Con todo bien y la pestaña oculta, nada |
 | Páginas del panel | 38 dinámicas, porque `dashboard/layout.tsx` leía una cookie para el manifest (DashboardShell ya lo ponía) | 35 fijas en la CDN; quedan dinámicas las 3 de detalle `[id]` |
 | `/sw.js` | Función en cada revisión: al volver a la pestaña y cada hora | Fijo por despliegue; como mucho cada 15 min al volver |
-| `/manifest.webmanifest` y `/api/qr` | Función en cada petición sin caché del navegador | La CDN repite la respuesta (`s-maxage`) |
+| `/manifest.webmanifest` y `/api/qr` | La CDN ya repetía la respuesta (`x-vercel-cache: HIT` en producción) | Igual, por más tiempo (`s-maxage`); ahorro pequeño |
 | Enlaces del panel | 67 precargaban su página al verse | `prefetch={false}` |
 | Campana del admin | 2 funciones por minuto, también oculta | Cada 5 min y solo a la vista |
 | Estado de pago del pedido | Cada 5 s, también oculta | Cada 5 s solo a la vista; al volver, enseguida |
